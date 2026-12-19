@@ -13,7 +13,7 @@ class Scenario(Strict):
     combined: float | None = Field(None, ge=0, le=1e15)
     hours: float = Field(ge=0, le=24)
     price: float = Field(gt=0, le=1e9)
-    difficulty: float = Field(gt=0, le=1e25)
+    difficulty: float = Field(ge=1, le=1e25)
     reward: float = Field(gt=0, le=1000)
     fee: float = Field(ge=0, lt=100)
     watts: float = Field(ge=0, le=100000)
@@ -52,10 +52,10 @@ def financials(xmr, price, watts, cost, hours=24):
         )
         if cost == 0:
             power = 0
-        rows[period] = dict(
-            xmr=value,
-            usd=usd,
-            electricity=power,
-            net=usd - power if usd is not None and power is not None else None,
-        )
+        rows[period] = {
+            "xmr": value,
+            "usd": usd,
+            "electricity": power,
+            "net": usd - power if usd is not None and power is not None else None,
+        }
     return rows
