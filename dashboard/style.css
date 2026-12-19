@@ -823,3 +823,15 @@ footer span:first-child {
     grid-template-columns: 1fr 1fr;
   }
 }
+#compare {
+  color: var(--green);
+}
+.tools select {
+  max-width: 100%;
+}
+#chartTitle {
+  overflow-wrap: anywhere;
+}
+#tooltip {
+  max-width: 100%;
+}

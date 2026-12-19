@@ -1,0 +1,204 @@
+import importlib.util
+import json
+import zipfile
+from unittest.mock import Mock, patch
+
+import pytest
+from conftest import synthetic_address
+from pydantic import ValidationError
+
+from config.settings import Schedule, Settings, Temperature, load, valid_address
+from miner import control, install, windows
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "4" + "1" * 94,
+        "z" * 95,
+        "0" * 95,
+        synthetic_address(53),
+        synthetic_address()[:-1] + "0",
+        "seed phrase",
+    ],
+)
+def test_wallet_rejects_invalid(value):
+    assert not valid_address(value)
+
+
+def test_wallet_checksum_and_redaction(raw, tmp_path):
+    assert valid_address(synthetic_address(42))
+    raw["wallet"] = raw["wallet"][:-1] + ("2" if raw["wallet"][-1] == "1" else "1")
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(raw))
+    with pytest.raises(ValueError, match="checksummed") as error:
+        load(path)
+    assert raw["wallet"] not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("port", 80),
+        ("port", "443"),
+        ("port", 65536),
+        ("host", "https://gulf.moneroocean.stream"),
+        ("host", "evil.example"),
+    ],
+)
+def test_pool(raw, key, value):
+    raw["pool"][key] = value
+    with pytest.raises(ValidationError):
+        Settings.model_validate(raw)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("startup", "service"),
+        ("profile", "turbo"),
+        ("threads", 0),
+        ("name", "=SUM()"),
+        ("name", "global"),
+        ("temperature_c", {"stop": 70, "resume": 69}),
+        ("schedule", {"start": "23:10", "end": "23:10"}),
+        ("unknown", True),
+    ],
+)
+def test_reject_worker(raw, key, value):
+    raw["workers"][0][key] = value
+    with pytest.raises(ValidationError):
+        Settings.model_validate(raw)
+
+
+@pytest.mark.parametrize(
+    ("name", "device_id"), [("xmr-pc-001", "b" * 32), ("XMR-PC-002", "a" * 32)]
+)
+def test_uniqueness(raw, name, device_id):
+    raw["workers"].append({"name": name, "device_id": device_id})
+    with pytest.raises(ValidationError, match="duplicate"):
+        Settings.model_validate(raw)
+
+
+def test_identity(settings, tmp_path):
+    with pytest.raises(ValueError, match="Identify"):
+        windows.device(tmp_path)
+    current = windows.device(tmp_path, True)
+    assert current == windows.device(tmp_path, True)
+    assert settings.assigned("a" * 32).name == "XMR-PC-001"
+    with pytest.raises(ValueError, match="not enrolled"):
+        settings.assigned("b" * 32)
+
+
+@pytest.mark.parametrize(
+    ("profile", "threads"),
+    [("ECO", 1), ("BALANCED", 2), ("PERFORMANCE", 3), ("MAXIMUM", 4)],
+)
+def test_hardware_and_render(profile, threads, settings):
+    worker = settings.workers[0]
+    worker.profile = profile
+    hw = {
+        "architecture": "AMD64",
+        "flags": ["sse2", "aes"],
+        "available_mb": 5000,
+        "logical": 4,
+    }
+    assert control.preflight(hw, worker) == threads
+    with pytest.raises(ValueError):
+        control.preflight({**hw, "available_mb": 3100}, worker)
+    with pytest.raises(ValueError):
+        control.preflight({**hw, "architecture": "arm64"}, worker)
+    worker.threads = 5
+    with pytest.raises(ValueError):
+        control.preflight(hw, worker)
+    cfg = control.render(settings, worker, threads)
+    assert (
+        cfg["cpu"]["rx"] == [-1] * threads
+        and not cfg["background"]
+        and not cfg["http"]["enabled"]
+    )
+    assert cfg["pools"][0]["pass"] == worker.name and cfg["pools"][0]["tls"]
+    assert not cfg["randomx"]["wrmsr"] and not cfg["cuda"]
+
+
+def test_dependencies_and_opt_in(monkeypatch, settings):
+    monkeypatch.setattr(importlib.util, "find_spec", lambda _: None)
+    with pytest.raises(RuntimeError, match="Prepare"):
+        windows.check_dependencies()
+    w = settings.workers[0]
+    with pytest.raises(ValueError, match="logon"):
+        windows.allow_startup(w)
+    w.startup = "logon"
+    windows.allow_startup(w)
+
+
+def test_limits(settings):
+    w = settings.workers[0]
+    w.schedule = Schedule(start="21:00", end="06:30")
+    w.temperature_c = Temperature(stop=85, resume=72)
+    limits = control.Limits(w)
+    assert limits.reason("06:30", 5500, False, 60) == "outside local schedule"
+    assert limits.reason("21:00", 5500, False, 60) is None
+    assert limits.reason("03:00", 5500, True, 85) == "cooling down"
+    assert limits.reason("03:00", 5500, False, 75) == "cooling down"
+    assert limits.reason("03:00", 5500, False, 72) is None
+    assert limits.reason("03:00", 5500, True, None) == "temperature sensor unavailable"
+    assert limits.reason("03:00", 900, True, 60) == "low available RAM"
+
+
+def synthetic_zip(path):
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("miner/xmrig.exe", b"non executable test bytes")
+        z.writestr("../ignore.bat", b"unwanted")
+        z.writestr("driver.sys", b"ignore")
+
+
+def test_install_verify_duplicate_and_remove(tmp_path, monkeypatch, settings):
+    folder = tmp_path / "worker"
+    w = settings.workers[0]
+    monkeypatch.setattr(install, "download", synthetic_zip)
+    with pytest.raises(ValueError, match="SHA-256"):
+        install.install(folder, {}, {}, w)
+    assert not folder.exists()
+
+    def fake(path):
+        synthetic_zip(path)
+        monkeypatch.setattr(install, "SHA256", install.digest(path))
+
+    monkeypatch.setattr(install, "download", fake)
+    install.install(folder, {}, {}, w)
+    assert {p.name for p in folder.iterdir()} == install.MANAGED
+    assert not (tmp_path / "ignore.bat").exists()
+    with pytest.raises(FileExistsError):
+        install.install(folder, {}, {}, w)
+    exe = install.verify(folder, w)
+    exe.write_bytes(b"altered")
+    with pytest.raises(ValueError, match="modified"):
+        install.verify(folder, w)
+    (folder / "mine.txt").touch()
+    with pytest.raises(ValueError, match="Unexpected"):
+        install.remove(folder)
+    assert exe.exists()
+    (folder / "mine.txt").unlink()
+    install.remove(folder)
+    assert not folder.exists()
+
+
+def test_maintenance_interrupt_cleans_child(tmp_path, settings):
+    child = Mock(pid=100)
+    child.poll.return_value = None
+    job = Mock()
+    with (
+        patch.object(control, "verify", return_value=tmp_path / "FAKE"),
+        patch.object(control.subprocess, "Popen", return_value=child),
+        patch.object(control.time, "sleep", side_effect=KeyboardInterrupt),
+    ):
+        assert (
+            control.supervise(
+                tmp_path, settings.workers[0], lambda: 5500, None, lambda pid: job
+            )
+            == 0
+        )
+    child.terminate.assert_called_once()
+    job.Close.assert_called_once()

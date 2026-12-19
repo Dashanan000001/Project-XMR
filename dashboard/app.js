@@ -234,7 +234,7 @@ $("#scenario").onsubmit = async (e) => {
     $("#calcError").textContent = "Check input ranges and connectivity.";
   }
 };
-function line(series, x, y, fill, id) {
+function line(series, x, y, fill, id, color = "#eac478") {
   let trace = "",
     strokes = "",
     areas = "",
@@ -246,15 +246,15 @@ function line(series, x, y, fill, id) {
     trace += (start === i ? "M" : "L") + x(i) + "," + y(v);
     if (series[i + 1] == null) {
       if (i === start)
-        dots += `<circle cx="${x(i)}" cy="${y(v)}" r="2" fill="#eac478"/>`;
+        dots += `<circle cx="${x(i)}" cy="${y(v)}" r="2" fill="${color}"/>`;
       strokes += trace;
       areas += trace + `L${x(i)} ${fill}L${x(start)} ${fill}Z`;
       trace = "";
       start = null;
     }
   });
-  return `<defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#eac478" stop-opacity=".28"/><stop offset="1" stop-color="#eac478" stop-opacity=".01"/></linearGradient></defs>
-  <path d="${areas}" fill="url(#${id})"/>${dots}<path d="${strokes}" fill="none" stroke="#eac478" stroke-linejoin="round" stroke-width="1.8"/>`;
+  return `<defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity=".01"/></linearGradient></defs>
+  <path d="${areas}" fill="url(#${id})"/>${dots}<path d="${strokes}" fill="none" stroke="${color}" stroke-linejoin="round" stroke-width="1.8"/>`;
 }
 function showChart() {
   if (!points.length || tab === "calculator") return;
@@ -268,7 +268,8 @@ function showChart() {
           ? usd(v)
           : fmt(v, 6);
   const series = points.map((p) => p[metric]);
-  const valid = series.filter((v) => v != null);
+  const comparison = points.map((p) => p.other?.[metric]);
+  const valid = series.concat(comparison).filter((v) => v != null);
   const svg = $("#chart"),
     width = svg.clientWidth,
     height = svg.clientHeight;
@@ -305,6 +306,8 @@ function showChart() {
       content += `<text x="${x(idx)}" y="${height - 2}" text-anchor="${i === ticks ? "end" : "middle"}">${label}</text>`;
     }
     content += line(series, x, y, bottom, "mainFill");
+    if ($("#compare").value)
+      content += line(comparison, x, y, bottom, "otherFill", "#36df96");
   } else
     content = `<text x="50%" y="50%" text-anchor="middle">No readings for this period</text>`;
   svg.innerHTML = content + '<g id="cursor"></g>';
@@ -319,7 +322,11 @@ function showChart() {
         : `<circle cx="${pos}" cy="${y(value)}" r="4" fill="#eac478" stroke="black"/>`);
     const tip = $("#tooltip");
     tip.hidden = false;
-    tip.textContent = date(points[cursor].ts) + " · " + format(value);
+    tip.textContent =
+      date(points[cursor].ts) +
+      " · " +
+      format(value) +
+      ($("#compare").value ? " / " + format(comparison[cursor]) : "");
     tip.style.left =
       Math.max(0, Math.min(width - tip.offsetWidth, pos + 6)) + "px";
   };
@@ -362,20 +369,41 @@ async function history() {
   const id = ++requestId;
   if (tab === "calculator") return;
   const worker = $("#worker").value;
+  const compare = $("#compare");
+  const prior = compare.value;
+  compare.hidden = !worker || data.workers.length < 2;
+  compare.innerHTML =
+    '<option value="">Compare with…</option>' +
+    data.workers
+      .filter((w) => w.name !== worker)
+      .map((w) => `<option>${w.name}</option>`)
+      .join("");
+  if (worker && prior !== worker) compare.value = prior;
+  const second = compare.value;
   $("#workerCsv").href = "/api/export/workers?window=" + period;
   $("#accountCsv").href = "/api/export/account?window=" + period;
   $("#chartTitle").textContent =
     tab === "earnings" ? "Revenue history" : worker || "Performance history";
   try {
-    const rows = await api(
-      "history?window=" + period + (worker ? "&worker=" + worker : ""),
-    );
+    const query = (name) =>
+      api("history?window=" + period + (name ? "&worker=" + name : ""));
+    const [rows, others] = await Promise.all([
+      query(worker),
+      second ? query(second) : [],
+    ]);
     if (id !== requestId) return;
-    points = rows;
+    const byTime = new Map(others.map((p) => [p.ts, p]));
+    points = rows.map((row) => ({ ...row, other: byTime.get(row.ts) }));
     cursor = null;
     showChart();
   } catch {
-    if (id === requestId) error("Could not load chart history.");
+    if (id === requestId) {
+      points = [];
+      $("#chart").replaceChildren();
+      $("#tooltip").hidden = true;
+      $("#chartInfo").textContent = "";
+      error("Could not load chart history.");
+    }
   }
 }
 function route() {
@@ -442,6 +470,7 @@ $("#workerRows").onclick = (e) => {
 $("#filter").onchange = workers;
 $("#metric").onchange = showChart;
 $("#worker").onchange = history;
+$("#compare").onchange = history;
 $("#reset").onclick = scenarioDefaults;
 $("#refresh").onclick = refresh;
 $("#logout").onclick = async () => {
