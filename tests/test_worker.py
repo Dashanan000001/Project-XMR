@@ -202,3 +202,43 @@ def test_maintenance_interrupt_cleans_child(tmp_path, settings):
         )
     child.terminate.assert_called_once()
     job.Close.assert_called_once()
+
+
+def test_shortcut_ownership_and_visibility(tmp_path):
+    from pathlib import Path
+
+    script = Mock()
+    link = script.CreateShortcut.return_value
+
+    def save():
+        Path(script.CreateShortcut.call_args.args[0]).touch()
+
+    link.Save.side_effect = save
+    windows.manage_shortcut(True, tmp_path, tmp_path, script)
+    assert link.Arguments == "-m miner logon" and link.WindowStyle == 1
+    assert link.WorkingDirectory == str(tmp_path)
+    shortcut = next(tmp_path.glob("*.lnk"))
+    with pytest.raises(FileExistsError):
+        windows.manage_shortcut(True, tmp_path, tmp_path, script)
+    original = link.Description
+    link.Description = "other owner"
+    with pytest.raises(ValueError, match="Unrecognized"):
+        windows.manage_shortcut(False, tmp_path, tmp_path, script)
+    assert shortcut.exists()
+    link.Description = original
+    windows.manage_shortcut(False, tmp_path, tmp_path, script)
+    assert not shortcut.exists()
+
+
+def test_removal_refuses_redirected_directory(tmp_path):
+    safe = tmp_path / "unrelated"
+    safe.mkdir()
+    (safe / "install.json").write_text('{"product":"PROJECT XMR"}')
+    link = tmp_path / "worker"
+    try:
+        link.symlink_to(safe, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    with pytest.raises(ValueError, match="redirected"):
+        install.remove(link)
+    assert (safe / "install.json").exists()

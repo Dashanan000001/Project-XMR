@@ -140,8 +140,12 @@ def shortcut(enable, root):
     from win32com.shell import shell, shellcon
 
     startup = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_STARTUP, None, 0))
-    path = startup / "PROJECT XMR - Visible Worker.lnk"
     script = win32com.client.Dispatch("WScript.Shell")
+    manage_shortcut(enable, root, startup, script)
+
+
+def manage_shortcut(enable, root, startup, script):
+    path = startup / "PROJECT XMR - Visible Worker.lnk"
     args = "-m miner logon"
     label = "PROJECT XMR V1.0 - visible CPU mining at sign-in"
     if path.exists():
@@ -150,6 +154,7 @@ def shortcut(enable, root):
             link.Description != label
             or link.Arguments != args
             or Path(link.TargetPath) != Path(sys.executable)
+            or Path(link.WorkingDirectory) != root
         ):
             raise ValueError(
                 f"Unrecognized startup shortcut. Inspect it manually: {path}"

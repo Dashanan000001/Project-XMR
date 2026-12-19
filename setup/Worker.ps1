@@ -38,6 +38,8 @@ try {
         if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
             throw 'Worker environment missing. Run .\setup\Worker.ps1 Prepare.'
         }
+        & $Python -c "import Crypto.Hash.keccak, pydantic, cpuinfo, win32com.client, win32job, win32api"
+        if ($LASTEXITCODE -ne 0) { throw 'Missing dependencies. Run .\setup\Worker.ps1 Prepare.' }
         & $Python -m miner $Action.ToLowerInvariant()
         if ($LASTEXITCODE -ne 0) { throw "Worker command failed: $Action" }
     }

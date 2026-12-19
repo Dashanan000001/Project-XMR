@@ -3,6 +3,7 @@
 import hashlib
 import json
 import shutil
+import stat
 import tempfile
 import urllib.request
 import zipfile
@@ -82,9 +83,16 @@ def install(directory: Path, config, hardware, worker):
     )
 
 
+def regular_path(path):
+    attributes = getattr(path.lstat(), "st_file_attributes", 0)
+    return not path.is_symlink() and not attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+
+
 def manifest(directory):
+    if directory.exists() and not regular_path(directory):
+        raise ValueError("Refusing to manage a redirected installation folder.")
     path = directory / "install.json"
-    if not path.is_file():
+    if not path.is_file() or not regular_path(path):
         raise ValueError(
             "No managed installation. Inspect the worker folder and run Install."
         )
@@ -104,6 +112,7 @@ def verify(directory, worker):
     if (
         info.get("version") != VERSION
         or not exe.is_file()
+        or not regular_path(exe)
         or digest(exe) != info.get("sha256")
     ):
         raise ValueError(
@@ -115,7 +124,7 @@ def verify(directory, worker):
 def remove(directory):
     manifest(directory)
     if any(
-        p.name not in MANAGED or not p.is_file() or p.is_symlink()
+        p.name not in MANAGED or not p.is_file() or not regular_path(p)
         for p in directory.iterdir()
     ):
         raise ValueError(
