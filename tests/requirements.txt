@@ -1,0 +1,3 @@
+-r ../requirements.txt
+-r ../setup/requirements.txt
+pytest>=8,<10

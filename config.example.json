@@ -1,0 +1,24 @@
+{
+  "wallet": "REPLACE_WITH_MAINNET_PUBLIC_ADDRESS",
+  "pool": {
+    "host": "REPLACE_WITH_POOL_HOST",
+    "port": 443
+  },
+  "workers": [
+    {
+      "name": "XMR-PC-001",
+      "device_id": "REPLACE_WITH_ID_FROM_IDENTIFY",
+      "profile": "BALANCED",
+      "threads": null,
+      "reserve_ram_mb": 1536,
+      "schedule": null,
+      "startup": "manual",
+      "temperature_c": null,
+      "watts": null
+    }
+  ],
+  "poll_seconds": 300,
+  "offline_minutes": 20,
+  "electricity_usd_kwh": null,
+  "pool_fee_percent": 0
+}
