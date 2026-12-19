@@ -18,3 +18,7 @@ Owner MR. DASHANAN · Target Windows 10/11 x64 · Baseline d165134
 ## Acceptance boundaries
 
 The server never installs or runs a miner. Pool silence and unsuccessful observations must be distinguishable. The owner selects every worker locally. No elevated privileges, security exclusions or hidden startup. Never handle wallet secrets. A real Windows hardware and pool acceptance run belongs on an authorized dedicated computer and remains separate from automated validation.
+
+## Implementation status
+
+The source, simulated tests, UI checks and operating guides for phases 1–12 are on the implementation branch. The selected integrations are MoneroOcean and CoinGecko. See [verification](docs/verification.md) for test scope and the outstanding Windows, live pool and remote deployment checks.
