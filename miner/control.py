@@ -1,0 +1,146 @@
+"""Local operation policy. No HTTP listener, GPU, driver, MSR changes or remote controls."""
+
+import math
+import subprocess
+import time
+from datetime import datetime
+
+from miner.install import verify
+
+DATASET_MB = 2560
+
+
+def preflight(hardware, worker):
+    if (
+        hardware["architecture"].upper() not in {"AMD64", "X86_64"}
+        or "sse2" not in hardware["flags"]
+    ):
+        raise ValueError("Requires a 64-bit Intel or AMD processor with SSE2")
+    if hardware["available_mb"] < DATASET_MB + worker.reserve_ram_mb:
+        raise ValueError(
+            f"Need {DATASET_MB + worker.reserve_ram_mb} MiB of available memory"
+        )
+    if "aes" not in hardware["flags"]:
+        print("Warning: hardware AES not detected. RandomX performance may be low.")
+    return worker.allocation(hardware["logical"])
+
+
+def render(settings, worker, threads):
+    return {
+        "autosave": False,
+        "background": False,
+        "title": True,
+        "watch": False,
+        "http": {"enabled": False},
+        "donate-level": 1,
+        "print-time": 60,
+        "randomx": {
+            "mode": "fast",
+            "rdmsr": False,
+            "wrmsr": False,
+            "numa": False,
+            "init": threads,
+        },
+        "cpu": {
+            "enabled": True,
+            "huge-pages": False,
+            "priority": 1,
+            "yield": True,
+            "rx": [-1] * threads,
+        },
+        "opencl": False,
+        "cuda": False,
+        "retries": 5,
+        "retry-pause": 15,
+        "pools": [
+            {
+                "url": f"{settings.pool.host}:{settings.pool.port}",
+                "algo": "rx/0",
+                "coin": "monero",
+                "user": settings.wallet,
+                "pass": worker.name,
+                "rig-id": worker.name,
+                "tls": True,
+                "keepalive": True,
+                "enabled": True,
+            }
+        ],
+    }
+
+
+class Limits:
+    def __init__(self, worker):
+        self.worker = worker
+        self.cooling = False
+
+    def reason(self, local_time, available_mb, running, temperature):
+        w = self.worker
+        if w.schedule and not w.schedule.includes(local_time):
+            return "outside local schedule"
+        if w.temperature_c:
+            if (
+                temperature is None
+                or not math.isfinite(temperature)
+                or not 0 < temperature < 150
+            ):
+                self.cooling = True
+                return "temperature sensor unavailable"
+            self.cooling = (
+                temperature > w.temperature_c.resume
+                if self.cooling
+                else temperature >= w.temperature_c.stop
+            )
+            if self.cooling:
+                return "cooling down"
+        if available_mb < w.reserve_ram_mb + (0 if running else DATASET_MB):
+            return "low available RAM"
+        return None
+
+
+def stop(child):
+    if child is not None and child.poll() is None:
+        child.terminate()
+        child.wait(timeout=15)
+
+
+def supervise(directory, worker, memory, thermometer, attach):
+    limits = Limits(worker)
+    child = None
+    job = None
+    previous = ""
+    print(
+        f"{worker.name} · visible RandomX console. Press Ctrl+C to stop this supervisor and miner."
+    )
+    try:
+        while True:
+            if child is not None and child.poll() is not None:
+                print(f"XMRig exited ({child.returncode}). Supervisor stopping.")
+                return child.returncode
+            reason = limits.reason(
+                datetime.now().strftime("%H:%M"),
+                memory(),
+                child is not None,
+                thermometer() if worker.temperature_c else None,
+            )
+            if reason:
+                if reason != previous:
+                    print(f"Paused: {reason}")
+                stop(child)
+                child = None
+            elif child is None:
+                exe = verify(directory, worker)
+                print(f"Starting {exe}, configuration at {directory / 'config.json'}")
+                child = subprocess.Popen(
+                    [str(exe), "--config", str(directory / "config.json")],
+                    cwd=directory,
+                )
+                job = attach(child.pid)
+            previous = reason
+            time.sleep(10)
+    except KeyboardInterrupt:
+        print("Stopping PROJECT XMR.")
+        return 0
+    finally:
+        stop(child)
+        if job is not None:
+            job.Close()
