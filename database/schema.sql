@@ -20,3 +20,9 @@ CREATE TABLE IF NOT EXISTS payments (
   tx TEXT PRIMARY KEY, ts INTEGER NOT NULL, atomic INTEGER NOT NULL CHECK(atomic>0)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS paid_at ON payments(ts);
+-- Denominators are stored per poll so fleet charts never scan every worker.
+CREATE TABLE IF NOT EXISTS availability (
+  ts INTEGER PRIMARY KEY REFERENCES samples(ts) ON DELETE CASCADE,
+  active INTEGER NOT NULL, observed INTEGER NOT NULL,
+  CHECK (active BETWEEN 0 AND observed)
+);

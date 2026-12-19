@@ -120,6 +120,15 @@ def create_app(*, transport=None, clock=time.time):
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
+        if auth.secure:
+            if request.url.scheme != "https":
+                return Response("HTTPS required", status_code=403)
+        elif (
+            not request.client
+            or request.client.host not in {"127.0.0.1", "::1"}
+            or request.url.hostname not in {"127.0.0.1", "localhost", "::1"}
+        ):
+            return Response("Loopback only", status_code=403)
         if request.method == "POST" and request.headers.get("x-project-xmr") != "1":
             return Response(status_code=403)
         if request.method == "POST":

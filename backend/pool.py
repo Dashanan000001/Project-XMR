@@ -142,7 +142,13 @@ class Collector:
             last = previous.get(w.name)
             threshold = self.config.offline_minutes * 60
             item = worker_reading(w.name, workers.get(w.name), now, threshold, last)
-            if workers and w.name not in workers and last and now - last > threshold:
+            if (
+                workers
+                and w.name not in workers
+                and last
+                and now - last > threshold
+                and number(workers["global"].get("hash")) is not None
+            ):
                 item.status = "inactive"
             result.workers.append(item)
         if not isinstance(account, dict):

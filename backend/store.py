@@ -87,6 +87,14 @@ class Store:
                         for w in s.workers
                     ],
                 )
+                db.execute(
+                    "INSERT INTO availability VALUES(?,?,?)",
+                    (
+                        s.ts,
+                        sum(w.status == "active" for w in s.workers),
+                        sum(w.status != "unavailable" for w in s.workers),
+                    ),
+                )
                 db.executemany(
                     "INSERT OR IGNORE INTO payments VALUES(?,?,?)", s.payments
                 )
@@ -185,14 +193,12 @@ class Store:
                 )
             else:
                 rows = db.execute(
-                    """WITH fleet AS (
-                    SELECT ts/? AS slot, avg(rate) rate, avg(daily) daily, avg(daily*price) usd,
-                           max((paid+due)/1e12) credited FROM samples WHERE ts BETWEEN ? AND ? GROUP BY slot
-                    ), uptime AS (
-                    SELECT ts/? AS slot, avg(CASE WHEN status!='unavailable' THEN status='active' END) AS availability
-                    FROM readings WHERE ts BETWEEN ? AND ? GROUP BY slot)
-                    SELECT * FROM fleet LEFT JOIN uptime USING(slot)""",
-                    (step, now - duration, now, step, now - duration, now),
+                    """SELECT ts/? AS slot, avg(rate) AS rate, avg(daily) AS daily,
+                           avg(daily*price) AS usd, max((paid+due)/1e12) AS credited,
+                           1.0*sum(active)/nullif(sum(observed),0) AS availability
+                    FROM samples JOIN availability USING(ts)
+                    WHERE ts BETWEEN ? AND ? GROUP BY slot""",
+                    (step, now - duration, now),
                 )
             slots = {r["slot"] * step: dict(r) for r in rows}
         return [dict(ts=t, **slots.get(t, {})) for t in range(first, now + 1, step)]

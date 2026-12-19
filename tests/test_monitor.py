@@ -79,6 +79,7 @@ def test_account_and_status(settings, store):
         ({"global": {}, "XMR-PC-001": {"lts": False, "hash": False}}, "unavailable"),
         ({"global": {}, "XMR-PC-001": {"lts": NOW + 600}}, "unavailable"),
         ({"global": {"hash": 100}}, "inactive"),
+        ({"global": {}}, "unavailable"),
         ({}, "unavailable"),
         ([], "unavailable"),
     ],
@@ -202,3 +203,29 @@ def test_forecast():
     ]:
         with pytest.raises(ValidationError):
             Scenario(**args | invalid)
+
+
+def test_history_pagination_is_bounded(settings):
+    pages = []
+
+    def respond(req):
+        if req.url.path.endswith("payments"):
+            page = int(req.url.params["page"])
+            pages.append(page)
+            return httpx.Response(
+                200,
+                json=[
+                    {"txnHash": f"{i:064x}", "ts": NOW - i, "amount": 10}
+                    for i in (range(100) if page == 0 else [101])
+                ],
+            )
+        return reply(req)
+
+    async def collect():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            source = Collector(settings, client)
+            for length in [100, 101, 100]:
+                assert len((await source.collect(NOW, {})).payments) == length
+
+    asyncio.run(collect())
+    assert pages == [0, 0, 1, 0]
