@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PROJECT XMR V1.0</title>
+    <link rel="icon" href="/assets/brand.svg" />
+    <link rel="stylesheet" href="/assets/style.css" />
+    <script defer src="/assets/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <div class="brand">
+          <img src="/assets/brand.svg" width="47" height="47" alt="" />
+          <div>
+            <h1>PROJECT XMR <span>V1.0</span></h1>
+            <p>Distributed CPU Mining &amp; Analytics</p>
+          </div>
+        </div>
+        <div class="right">
+          <span id="mode" hidden>Simulated data</span>
+          <div class="price">
+            <svg><use href="/assets/icons.svg#xmr" /></svg>XMR<span id="price"
+              >—</span
+            >
+          </div>
+          <button id="logout" aria-label="Sign out" title="Sign out">
+            <svg><use href="/assets/icons.svg#logout" /></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+    <div class="nav">
+      <div class="wrap row">
+        <nav>
+          <a href="#overview"
+            ><svg><use href="/assets/icons.svg#grid" /></svg>Overview</a
+          >
+          <a href="#workers"
+            ><svg><use href="/assets/icons.svg#cpu" /></svg>Workers</a
+          >
+          <a href="#earnings"
+            ><svg><use href="/assets/icons.svg#wallet" /></svg>Earnings</a
+          >
+          <a href="#calculator"
+            ><svg><use href="/assets/icons.svg#calc" /></svg>Calculator</a
+          >
+        </nav>
+        <div class="right refresh">
+          <span id="sync">Loading readings…</span
+          ><button
+            id="refresh"
+            title="Reload latest stored readings"
+            aria-label="Reload"
+          >
+            <svg><use href="/assets/icons.svg#refresh" /></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <main class="wrap">
+      <div id="warning" role="status" hidden></div>
+      <div id="failure" role="alert" hidden></div>
+      <section id="cards" class="cards"></section>
+      <div id="historyArea" class="analytics">
+        <section class="panel history">
+          <div class="row heading">
+            <h2 id="chartTitle">Hashrate history</h2>
+            <div class="range">
+              <button data-window="24h" class="selected">24H</button
+              ><button data-window="7d">7D</button
+              ><button data-window="30d">30D</button>
+            </div>
+          </div>
+          <div class="row tools">
+            <select id="metric" aria-label="Chart metric"></select>
+            <select id="worker" aria-label="Chart worker" hidden></select>
+            <span id="chartInfo"></span>
+          </div>
+          <div
+            id="plot"
+            tabindex="0"
+            role="img"
+            aria-label="Performance history. Use arrow keys to inspect samples."
+          >
+            <svg id="chart"></svg><output id="tooltip" hidden></output>
+          </div>
+        </section>
+        <section id="side" class="panel"></section>
+      </div>
+      <section id="workerPanel" class="panel list">
+        <div class="row heading">
+          <h2>Workers <span id="count"></span></h2>
+          <div class="right">
+            <select id="filter" aria-label="Filter by worker status">
+              <option value="">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+              <option value="unavailable">Unavailable</option>
+            </select>
+            <a class="button" id="workerCsv"
+              ><svg><use href="/assets/icons.svg#download" /></svg>CSV</a
+            >
+          </div>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Worker name</th>
+                <th>Status</th>
+                <th>Hashrate</th>
+                <th>Accepted</th>
+                <th>Rejected</th>
+                <th>Availability · 24h</th>
+                <th>Last share</th>
+              </tr>
+            </thead>
+            <tbody id="workerRows"></tbody>
+          </table>
+        </div>
+        <p>
+          Availability uses observed active and inactive polls. Unavailable
+          polls are excluded. Select a name to view its history.
+        </p>
+      </section>
+      <div id="earnings" hidden>
+        <section class="panel list">
+          <div class="row heading">
+            <h2>Estimated returns</h2>
+            <a id="accountCsv" class="button"
+              ><svg><use href="/assets/icons.svg#download" /></svg>Account
+              CSV</a
+            >
+          </div>
+          <div id="returns" class="scroll"></div>
+          <p>
+            Current wallet rate held for 24 hours per day. Power assumes all
+            configured computers run continuously. Unset costs remain blank.
+          </p>
+        </section>
+        <section class="panel list">
+          <div class="row heading">
+            <h2>Pool-confirmed payouts</h2>
+            <a href="/api/export/payouts" class="button"
+              ><svg><use href="/assets/icons.svg#download" /></svg>CSV</a
+            >
+          </div>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Paid</th>
+                  <th>Transaction hash</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody id="payments"></tbody>
+            </table>
+          </div>
+          <p id="paymentNote"></p>
+        </section>
+      </div>
+      <section id="calculator" hidden>
+        <form class="panel" id="scenario">
+          <div class="row heading">
+            <h2>Profitability calculator</h2>
+            <button id="reset" type="button">Use latest readings</button>
+          </div>
+          <div class="inputs">
+            <label
+              >Computers<input
+                name="computers"
+                type="number"
+                min="1"
+                max="100000"
+                required
+            /></label>
+            <label
+              >H/s per computer<input
+                name="per_worker"
+                type="number"
+                min="0"
+                step="any"
+                required
+            /></label>
+            <label
+              >Combined H/s override<input
+                name="combined"
+                type="number"
+                min="0"
+                step="any"
+                placeholder="Auto"
+            /></label>
+            <label
+              >Hours per day<input
+                name="hours"
+                type="number"
+                min="0"
+                max="24"
+                step="any"
+                required
+            /></label>
+            <label
+              >XMR price (USD)<input
+                name="price"
+                type="number"
+                min="0.000001"
+                step="any"
+                required
+            /></label>
+            <label
+              >Network difficulty<input
+                name="difficulty"
+                type="number"
+                min="1"
+                step="any"
+                required
+            /></label>
+            <label
+              >Block reward (XMR)<input
+                name="reward"
+                type="number"
+                min="0.000000000001"
+                step="any"
+                required
+            /></label>
+            <label
+              >Pool fee (%)<input
+                name="fee"
+                type="number"
+                min="0"
+                max="99.9999"
+                step="any"
+                required
+            /></label>
+            <label
+              >Watts per computer<input
+                name="watts"
+                type="number"
+                min="0"
+                max="100000"
+                step="any"
+                required
+            /></label>
+            <label
+              >USD per kWh<input
+                name="cost"
+                type="number"
+                min="0"
+                max="1000"
+                step="any"
+                required
+            /></label>
+          </div>
+          <button class="primary">Calculate returns</button
+          ><span id="calcError" role="alert"></span>
+        </form>
+        <section id="result" hidden class="panel list">
+          <h2 id="scenarioTitle"></h2>
+          <div class="scroll" id="scenarioTable"></div>
+          <p>
+            Estimated returns after pool fees. A month is 30 days and a year is
+            365 days. Electricity covers mining hours only.
+          </p>
+        </section>
+      </section>
+    </main>
+    <footer class="wrap row">
+      <span>PROJECT XMR · MR. DASHANAN</span><span id="source"></span>
+    </footer>
+  </body>
+</html>
