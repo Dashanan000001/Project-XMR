@@ -1,8 +1,20 @@
 # PROJECT XMR V1.0
 
-**Distributed CPU Mining & Analytics** · MR. DASHANAN
+**Monero CPU mining management and centralized worker analytics** · MR. DASHANAN
 
-Manage personally owned or explicitly authorized Windows 10/11 x64 computers from PowerShell. Monitor them through one password-protected dashboard on a computer or phone. The worker runs the official XMRig console locally. The dashboard reads MoneroOcean and CoinGecko over HTTPS and never launches mining software.
+PROJECT XMR brings together a local, explicitly authorized Windows mining workflow and a separate read-only dashboard for monitoring pool-reported performance.
+
+> **Pre-release / evaluation build:** Automated simulated tests have passed. Actual Windows installation, thermal behavior, startup and live mining/payout acceptance are still pending. Do not treat this build as production-validated.
+
+| Component | What it does | Interface |
+| --- | --- | --- |
+| [Monitor CLI](dashboard_cli.py) | Set up and open the private local dashboard, including offline demo mode | Python / PowerShell |
+| [Worker CLI](worker_cli.py) | Guided, locally confirmed worker configuration and visible mining session | Python / PowerShell |
+| [Original Windows workflow](docs/windows.md) | Review hardware checks, individual worker commands and maintenance | PowerShell |
+| [Analytics and profitability](docs/analytics.md) | Explain pool statistics, history, earnings estimates and CSV exports | Web dashboard |
+| [Security and maintenance](SECURITY.md) | Document trust boundaries, local controls and privacy requirements | Documentation |
+
+The dashboard never launches mining software. Workers are operated only on owned or expressly authorized computers, with standard Windows security protections, resource limits and a visible stop mechanism.
 
 [Pre-release audit](docs/audit.md) · [Windows setup](docs/windows.md) · [Dashboard deployment](docs/deployment.md) · [Metrics](docs/analytics.md) · [Removal](docs/maintenance.md) · [Troubleshooting](docs/troubleshooting.md) · [Security](SECURITY.md)
 
@@ -12,10 +24,10 @@ Manage personally owned or explicitly authorized Windows 10/11 x64 computers fro
 
 ## CLI dashboard quick start (Windows)
 
-On a monitoring PC with Git and 64-bit Python 3.12 installed, open normal PowerShell. No administrator privileges or ZIP extraction are needed. Sign in to GitHub through your usual authenticated Git client if prompted (this repository is private).
+On a monitoring PC with Git and 64-bit Python 3.12 installed, open normal PowerShell. No administrator privileges or ZIP extraction are needed. Sign in through your usual authenticated Git client if access is restricted.
 
 ```powershell
-git clone --branch project-xmr-v1 --single-branch https://github.com/Dashanan000001/Project-XMR.git
+git clone https://github.com/Dashanan000001/Project-XMR.git
 Set-Location Project-XMR
 ```
 
@@ -54,7 +66,7 @@ Open [127.0.0.1:8787](http://127.0.0.1:8787) and sign in with the password you c
 
 ## Interactive worker CLI (Windows)
 
-Use a personally owned or explicitly authorized Windows 10/11 x64 computer with 64-bit Python 3.12, Git or an extracted private checkout, and working CPU temperature sensors exposed by the LibreHardwareMonitor WMI provider. Review [worker_cli.py](worker_cli.py), the existing [worker guide](docs/windows.md), and official release pin before using it. Run in normal interactive PowerShell, not as Administrator.
+Use a personally owned or explicitly authorized Windows 10/11 x64 computer with 64-bit Python 3.12, Git or an extracted reviewed checkout, and working CPU temperature sensors exposed by the LibreHardwareMonitor WMI provider. Review [worker_cli.py](worker_cli.py), the existing [worker guide](docs/windows.md), and official release pin before using it. Run in normal interactive PowerShell, not as Administrator.
 
 From the reviewed repository root:
 
