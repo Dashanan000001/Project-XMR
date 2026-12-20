@@ -49,6 +49,8 @@ def number(raw, integer=False):
     if type(raw) not in (int, float) or not 0 <= raw < 2**63 or not math.isfinite(raw):
         return None
     if integer:
+        if isinstance(raw, float) and raw >= 2**53:
+            return None
         return int(raw) if int(raw) == raw else None
     return float(raw)
 
@@ -77,8 +79,18 @@ def worker_reading(name, data, now, threshold, previous):
 
 async def fetch(client, url):
     try:
-        async with asyncio.timeout(15), client.stream("GET", url) as response:
+        async with (
+            asyncio.timeout(15),
+            client.stream(
+                "GET", url, headers={"Accept-Encoding": "identity"}
+            ) as response,
+        ):
             response.raise_for_status()
+            if (
+                response.headers.get("content-encoding", "identity").lower()
+                != "identity"
+            ):
+                return None
             payload = bytearray()
             async for chunk in response.aiter_bytes(65536):
                 payload.extend(chunk)
@@ -90,7 +102,7 @@ async def fetch(client, url):
 
 
 def parse_payments(rows, now):
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or len(rows) > 100:
         return None
     payments = []
     for row in rows:

@@ -185,8 +185,14 @@ function earnings() {
           `<tr><td>${date(r.ts)}</td><td>${r.tx}</td><td>${fmt(r.xmr, 12)} XMR</td></tr>`,
       )
       .join("") || '<tr><td colspan="3">No recorded payouts</td></tr>';
+  const reconciliation = {
+    matched: "Saved count and total match the pool.",
+    incomplete: "Payment history is incomplete.",
+    conflict: "Stored payments conflict with pool records. Review the CSV.",
+    unavailable: "Pool totals are unavailable for comparison.",
+  };
   $("#paymentNote").textContent =
-    `Showing ${data.payments.length} of ${data.stored} saved transactions. CSV includes all saved payouts. Pool records do not verify on-chain confirmations.`;
+    `Showing ${data.payments.length} of ${data.stored} saved transactions. ${reconciliation[data.payout_reconciliation]} CSV includes all saved payouts. Pool records do not verify on-chain confirmations.`;
 }
 function scenarioDefaults() {
   if (!data) return;
@@ -444,7 +450,7 @@ async function refresh() {
       "  /  " +
       date(data.ts);
     $("#warning").hidden = !data.issues.length;
-    $("#warning").textContent = "Unavailable · " + data.issues.join(", ");
+    $("#warning").textContent = "Data warnings · " + data.issues.join(", ");
     const current = $("#worker").value;
     $("#worker").innerHTML =
       '<option value="">All workers</option>' +

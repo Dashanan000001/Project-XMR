@@ -26,20 +26,20 @@ class Store:
         self.cost = cost
         self.interval = interval
         path.parent.mkdir(parents=True, exist_ok=True)
-        fingerprint = hashlib.sha256(account.encode()).hexdigest()
-        with self.connect() as db:
+        self.fingerprint = hashlib.sha256(account.encode()).hexdigest()
+        with self.connect(initializing=True) as db:
             db.executescript(SCHEMA.read_text())
-            db.execute("INSERT OR IGNORE INTO account VALUES(1,?)", (fingerprint,))
+            db.execute("INSERT OR IGNORE INTO account VALUES(1,?)", (self.fingerprint,))
             if (
                 db.execute("SELECT fingerprint FROM account").fetchone()[0]
-                != fingerprint
+                != self.fingerprint
             ):
                 raise ValueError(
                     "This database belongs to a different wallet. Choose a fresh XMR_DATABASE."
                 )
 
     @contextmanager
-    def connect(self):
+    def connect(self, *, initializing=False):
         db = sqlite3.connect(
             self.path, timeout=8, check_same_thread=False
         )  # CSV may resume on a different thread
@@ -47,6 +47,23 @@ class Store:
         try:
             with db:
                 db.execute("PRAGMA foreign_keys=ON")
+                # A deployment can replace a DB file between short-lived connections.
+                if (
+                    not initializing
+                    or db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+                ):
+                    try:
+                        bound = db.execute(
+                            "SELECT fingerprint FROM account WHERE id=1"
+                        ).fetchone()
+                    except sqlite3.OperationalError as exc:
+                        raise ValueError(
+                            "Unrecognized database. Choose a fresh XMR_DATABASE."
+                        ) from exc
+                    if not bound or bound[0] != self.fingerprint:
+                        raise ValueError(
+                            "This database belongs to a different wallet or mode."
+                        )
                 yield db
         finally:
             db.close()
@@ -63,6 +80,21 @@ class Store:
         with self.connect() as db:
             for s in snapshots:
                 daily = expected(s.rate, 24, s.difficulty, s.reward, self.fee)
+                issues = list(s.issues)
+                for tx, when, atomic in s.payments:
+                    inserted = db.execute(
+                        "INSERT INTO payments VALUES(?,?,?) ON CONFLICT(tx) DO NOTHING",
+                        (tx, when, atomic),
+                    ).rowcount
+                    if not inserted:
+                        original = db.execute(
+                            "SELECT ts,atomic FROM payments WHERE tx=?", (tx,)
+                        ).fetchone()
+                        if (
+                            tuple(original) != (when, atomic)
+                            and "Conflicting payout record" not in issues
+                        ):
+                            issues.append("Conflicting payout record")
                 db.execute(
                     "INSERT OR REPLACE INTO samples VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
@@ -77,7 +109,7 @@ class Store:
                         s.difficulty,
                         s.reward,
                         daily,
-                        json.dumps(s.issues),
+                        json.dumps(issues),
                     ),
                 )
                 db.executemany(
@@ -94,9 +126,6 @@ class Store:
                         sum(w.status == "active" for w in s.workers),
                         sum(w.status != "unavailable" for w in s.workers),
                     ),
-                )
-                db.executemany(
-                    "INSERT OR IGNORE INTO payments VALUES(?,?,?)", s.payments
                 )
             db.execute(
                 "DELETE FROM samples WHERE ts < (SELECT MAX(ts) FROM samples)-?",
@@ -127,6 +156,25 @@ class Store:
                 for r in db.execute("SELECT * FROM payments ORDER BY ts DESC LIMIT 100")
             ]
             stored = db.execute("SELECT count(*) FROM payments").fetchone()[0]
+            # Compare integer atomic amounts before conversion. A partial page
+            # cannot replace a provider's account-wide lifetime total.
+            reconciliation = "unavailable"
+            if (
+                not old
+                and sample["transactions_count"] is not None
+                and sample["paid"] is not None
+            ):
+                if stored < sample["transactions_count"]:
+                    reconciliation = "incomplete"
+                elif stored > sample["transactions_count"]:
+                    reconciliation = "conflict"
+                else:
+                    saved_total = sum(
+                        row[0] for row in db.execute("SELECT atomic FROM payments")
+                    )
+                    reconciliation = (
+                        "matched" if saved_total == sample["paid"] else "conflict"
+                    )
         workers = []
         for config in self.workers:
             row = readings.get(config.name, {})
@@ -143,6 +191,11 @@ class Store:
             workers.append(row)
         rates = [row["rate"] for row in workers if row["rate"] is not None]
         s = {} if old else dict(sample)
+        issues = ["Waiting for a fresh poll"] if old else json.loads(s["issues"])
+        if "Conflicting payout record" in issues:
+            reconciliation = "conflict"
+        if reconciliation == "conflict":
+            issues.append("Saved payouts disagree with pool records")
         price = s.get("price")
         paid, due = coins(s.get("paid")), coins(s.get("due"))
         mined = (
@@ -157,7 +210,8 @@ class Store:
         )
         return {
             "ts": ts,
-            "issues": ["Waiting for a fresh poll"] if old else json.loads(s["issues"]),
+            "issues": issues,
+            "payout_reconciliation": reconciliation,
             "workers": workers,
             "rate": s.get("rate"),
             "average": sum(rates) / len(rates) if rates else None,
