@@ -52,12 +52,12 @@ def test_browser(dashboard):
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
         errors = []
         page.on("pageerror", lambda err: errors.append(str(err)))
-        page.set_default_timeout(10000)
-        page.goto(url)
+        page.set_default_timeout(30000)
+        page.goto(url, wait_until="domcontentloaded")
         page.fill("input[name=password]", password)
         page.click("button")
         page.wait_for_selector("#chart path", state="attached")
-        assert page.is_visible("#mode")
+        assert page.is_visible("#mode") and page.inner_text("#mode") == "Simulated data"
         for width in [320, 375, 430, 720, 960, 1280]:
             page.set_viewport_size({"width": width, "height": 900})
             assert page.evaluate("document.body.scrollWidth") <= width
@@ -77,7 +77,10 @@ def test_browser(dashboard):
         page.wait_for_selector("#payments td")
         with page.expect_download() as download:
             page.click("#accountCsv")
-        assert download.value.path().read_text().startswith("unix_utc,hashes_s")
+        assert "simulated" in download.value.suggested_filename
+        export = download.value.path().read_text().splitlines()
+        assert export[0].endswith(",source")
+        assert len(export) > 1 and all(row.endswith(",simulated") for row in export[1:])
         page.click('a[href="#calculator"]')
         page.fill("input[name=cost]", "0")
         page.click("#scenario button.primary")

@@ -119,3 +119,122 @@ async def test_end_to_end(app, settings):
         assert (await c.post("/api/logout", json={})).status_code == 200
         replay = await c.get("/api/summary", headers={"Cookie": cookie.split(";")[0]})
         assert replay.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_transport_and_login_boundaries(app):
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    proxy = ProxyHeadersMiddleware(app, trusted_hosts=["127.0.0.1"])
+    for peer, expected in [("192.0.2.2", 403), ("127.0.0.1", 200)]:
+        transport = httpx.ASGITransport(app=proxy, client=(peer, 5000))
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://monitor.example"
+        ) as c:
+            r = await c.get("/login", headers={"X-Forwarded-Proto": "https"})
+            assert r.status_code == expected
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="https://monitor.example",
+        headers=HEADERS,
+    ) as c:
+        assert (
+            await c.post(
+                "/api/login",
+                headers={"Origin": "https://other.example"},
+                json={"password": PASSWORD},
+            )
+        ).status_code == 403
+        assert (
+            await c.post("/api/login", json={"password": "x" * 5000})
+        ).status_code == 413
+        invalid = await c.post("/api/login", json={"password": PASSWORD, "extra": True})
+        assert invalid.status_code == 422 and PASSWORD not in invalid.text
+        for endpoint in [
+            "/api/export/account",
+            "/api/export/payouts",
+            "/api/history",
+            "/api/summary",
+            "/assets/app.js",
+        ]:
+            assert (await c.get(endpoint)).status_code == 401
+        assert (await c.post("/api/calculate", json={})).status_code == 401
+        login = await c.post(
+            "/api/login",
+            headers={"Origin": "https://monitor.example"},
+            json={"password": PASSWORD},
+        )
+        assert login.status_code == 200
+        assert login.headers["strict-transport-security"] == "max-age=31536000"
+        assert "frame-ancestors 'none'" in login.headers["content-security-policy"]
+        assert "access-control-allow-origin" not in login.headers
+        old = login.headers["set-cookie"].split(";")[0]
+        rotated = await c.post("/api/login", json={"password": PASSWORD})
+        assert rotated.headers["set-cookie"].split(";")[0] != old
+        assert (await c.get("/api/summary", headers={"Cookie": old})).status_code == 401
+        assert (await c.get("/api/summary")).status_code == 200
+        for kind in ["account", "workers", "payouts"]:
+            r = await c.get(f"/api/export/{kind}")
+            assert f"project-xmr-live-{kind}.csv" in r.headers["content-disposition"]
+            assert r.headers["x-project-xmr-data"] == "live"
+            assert r.text.splitlines()[0].endswith(",source")
+
+
+def test_session_expiry_capacity_and_restart(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException, Request
+
+    from backend import auth
+
+    verifier = encode(PASSWORD)
+    sessions = auth.Sessions(verifier, False)
+    now = 1000
+    monkeypatch.setattr(auth, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(auth, "derive", lambda *_: sessions.digest)
+
+    def request(token):
+        return Request(
+            {
+                "type": "http",
+                "headers": [(b"cookie", f"{sessions.key}={token}".encode())],
+            }
+        )
+
+    first = sessions.login(PASSWORD)
+    for _ in range(16):
+        now += 61
+        token = sessions.login(PASSWORD)
+    assert len(sessions.tokens) == 16
+    with pytest.raises(HTTPException):
+        sessions.require(request(first))
+    with pytest.raises(HTTPException):
+        auth.Sessions(verifier, False).require(request(token))
+    now += 8 * 3600 - 1
+    assert sessions.require(request(token)) == token
+    now += 1
+    with pytest.raises(HTTPException) as expired:
+        sessions.require(request(token))
+    assert expired.value.status_code == 401 and token not in sessions.tokens
+
+
+def test_mode_and_store_separation(app, monkeypatch, tmp_path):
+    monkeypatch.setenv("XMR_DEMO", "yes")
+    with pytest.raises(ValueError, match="XMR_DEMO"):
+        create_app()
+    monkeypatch.setenv("XMR_DEMO", "1")
+    live = app.state.store.path
+    monkeypatch.setenv("XMR_DEMO_DATABASE", str(live))
+    with pytest.raises(ValueError, match="separate"):
+        create_app()
+    demo = tmp_path / "demo.sqlite"
+    monkeypatch.setenv("XMR_DEMO_DATABASE", str(demo))
+    create_app()
+    monkeypatch.setenv("XMR_DEMO", "0")
+    monkeypatch.setenv("XMR_DATABASE", str(demo))
+    monkeypatch.setenv("XMR_DEMO_DATABASE", str(tmp_path / "other.sqlite"))
+    with pytest.raises(ValueError, match="different wallet"):
+        create_app(transport=httpx.MockTransport(reply))
+    monkeypatch.setenv("CI", "true")
+    with pytest.raises(RuntimeError, match="simulated"):
+        create_app()

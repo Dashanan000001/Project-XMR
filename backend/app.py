@@ -20,7 +20,7 @@ from fastapi.responses import (
 from pydantic import Field
 
 from backend import demo
-from backend.auth import Sessions
+from backend.auth import LIFETIME_SECONDS, Sessions
 from backend.finance import Scenario
 from backend.pool import Collector
 from backend.store import WINDOWS, Store
@@ -36,11 +36,11 @@ class Login(Strict):
     password: str = Field(min_length=1, max_length=256)
 
 
-def csv_stream(rows):
+def csv_stream(rows, source):
     output = io.StringIO()
     writer = csv.writer(output)
-    for row in rows:
-        writer.writerow(row)
+    for index, row in enumerate(rows):
+        writer.writerow([*row, "source" if index == 0 else source])
         if output.tell() >= 32768:
             yield output.getvalue()
             output.seek(0)
@@ -48,15 +48,27 @@ def csv_stream(rows):
     yield output.getvalue()
 
 
+def flag(name):
+    value = os.getenv(name, "0")
+    if value not in ("0", "1"):
+        raise ValueError(f"{name} must be 0 or 1")
+    return value == "1"
+
+
 def create_app(*, transport=None, clock=time.time):
-    auth = Sessions(
-        os.getenv("XMR_PASSWORD_HASH", ""), os.getenv("XMR_LOCAL_HTTP") == "1"
-    )
-    simulated = os.getenv("XMR_DEMO") == "1"
+    auth = Sessions(os.getenv("XMR_PASSWORD_HASH", ""), flag("XMR_LOCAL_HTTP"))
+    simulated = flag("XMR_DEMO")
+    source = "simulated" if simulated else "live"
+    live_path = Path(os.getenv("XMR_DATABASE", "database/monitor.sqlite3"))
+    demo_path = Path(os.getenv("XMR_DEMO_DATABASE", "database/demo.sqlite3"))
+    if live_path.resolve() == demo_path.resolve() or (
+        demo_path.exists() and live_path.exists() and demo_path.samefile(live_path)
+    ):
+        raise ValueError("Use separate files for demo and live databases")
     if simulated:
         settings = None
         store = Store(
-            Path(os.getenv("XMR_DEMO_DATABASE", "database/demo.sqlite3")),
+            demo_path,
             "simulation",
             demo.roster(),
             0,
@@ -64,9 +76,13 @@ def create_app(*, transport=None, clock=time.time):
             300,
         )
     else:
+        if (os.getenv("CI") or os.getenv("GITHUB_ACTIONS")) and not isinstance(
+            transport, httpx.MockTransport
+        ):
+            raise RuntimeError("CI requires demo data or a simulated pool transport")
         settings = load(Path(os.getenv("XMR_CONFIG", "config/local.json")))
         store = Store(
-            Path(os.getenv("XMR_DATABASE", "database/monitor.sqlite3")),
+            live_path,
             settings.wallet,
             settings.workers,
             settings.pool_fee_percent,
@@ -132,6 +148,12 @@ def create_app(*, transport=None, clock=time.time):
         if request.method == "POST" and request.headers.get("x-project-xmr") != "1":
             return Response(status_code=403)
         if request.method == "POST":
+            origin = request.headers.get("origin")
+            if (
+                origin is not None
+                and origin != f"{request.url.scheme}://{request.headers.get('host')}"
+            ):
+                return Response(status_code=403)
             size = request.headers.get("content-length", "")
             if (
                 len(size) > 5
@@ -141,6 +163,9 @@ def create_app(*, transport=None, clock=time.time):
             ):
                 return Response(status_code=413)
         response = await call_next(request)
+        if auth.secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        response.headers["X-Project-XMR-Data"] = source
         response.headers.update(
             {
                 "Cache-Control": "no-store",
@@ -186,15 +211,15 @@ def create_app(*, transport=None, clock=time.time):
         return FileResponse(UI / filename)
 
     @app.post("/api/login")
-    def login(body: Login, response: Response):
-        token = auth.login(body.password)
+    def login(body: Login, response: Response, request: Request):
+        token = auth.login(body.password, request.cookies.get(auth.key))
         response.set_cookie(
             auth.key,
             token,
             httponly=True,
             secure=auth.secure,
             samesite="strict",
-            max_age=28800,
+            max_age=LIFETIME_SECONDS,
             path="/",
         )
         return {"ok": True}
@@ -202,8 +227,7 @@ def create_app(*, transport=None, clock=time.time):
     @app.post("/api/logout")
     def logout(response: Response, request: Request):
         token = auth.require(request)
-        with auth.lock:
-            auth.tokens.pop(token, None)
+        auth.revoke(token)
         response.delete_cookie(
             auth.key, secure=auth.secure, httponly=True, samesite="strict"
         )
@@ -229,10 +253,10 @@ def create_app(*, transport=None, clock=time.time):
     def export(kind: Literal["workers", "account", "payouts"], window: Window = "30d"):
         since = 0 if kind == "payouts" else int(clock()) - WINDOWS[window][0]
         return StreamingResponse(
-            csv_stream(store.export(kind, since)),
+            csv_stream(store.export(kind, since), source),
             media_type="text/csv",
             headers={
-                "Content-Disposition": f'attachment; filename="project-xmr-{kind}.csv"'
+                "Content-Disposition": f'attachment; filename="project-xmr-{source}-{kind}.csv"'
             },
         )
 
