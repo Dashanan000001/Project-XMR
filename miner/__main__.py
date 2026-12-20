@@ -69,6 +69,7 @@ def execute(action, base):
             windows.available_mb,
             windows.temperature,
             windows.tie_to_console,
+            config,
         )
 
 
@@ -78,6 +79,8 @@ def main():
     action = sys.argv[1] if len(sys.argv) == 2 else ""
     base = Path(os.environ["LOCALAPPDATA"]) / "Project-XMR"
     base.mkdir(exist_ok=True)
+    if not install.regular_path(base):
+        raise ValueError("Refusing to use a redirected Project-XMR folder.")
     if action in {"status", "identify", "disablestartup"}:
         return execute(action, base)
     with windows.exclusive(base):

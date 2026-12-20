@@ -1,12 +1,15 @@
 """Windows-only system calls. Imported libraries are resolved only on an actual worker."""
 
 import ctypes
+import math
 import os
 import platform
 import secrets
 import sys
 from contextlib import contextmanager
 from pathlib import Path
+from queue import Empty, Queue
+from threading import Thread
 
 from config.settings import Worker
 
@@ -89,7 +92,29 @@ def hardware():
     }
 
 
-def temperature():
+def temperature(timeout=5):
+    """A stalled COM query must not keep the active child running indefinitely."""
+    result = Queue(maxsize=1)
+
+    def read():
+        import pythoncom
+
+        pythoncom.CoInitialize()
+        try:
+            result.put(read_cpu_temperature())
+        finally:
+            pythoncom.CoUninitialize()
+
+    Thread(target=read, daemon=True, name="CPU temperature check").start()
+    try:
+        return result.get(timeout=timeout)
+    except Empty as exc:
+        raise RuntimeError(
+            "CPU sensor timed out. Check LibreHardwareMonitor before restarting."
+        ) from exc
+
+
+def read_cpu_temperature():
     import pywintypes
     import win32com.client
 
@@ -101,8 +126,10 @@ def temperature():
         values = [
             float(sensor.Value)
             for sensor in sensors
-            if sensor.Value is not None and "cpu" in str(sensor.Parent).lower()
+            if "cpu" in str(sensor.Parent).lower()
         ]
+        if any(not math.isfinite(t) or not 0 < t < 150 for t in values):
+            return None
         return max(values, default=None)
     except (pywintypes.com_error, TypeError, ValueError):
         return None

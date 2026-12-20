@@ -196,7 +196,7 @@ def test_maintenance_interrupt_cleans_child(tmp_path, settings):
     ):
         assert (
             control.supervise(
-                tmp_path, settings.workers[0], lambda: 5500, None, lambda pid: job
+                tmp_path, settings.workers[0], lambda: 5500, None, lambda pid: job, {}
             )
             == 0
         )
@@ -247,7 +247,10 @@ def test_removal_refuses_redirected_directory(tmp_path):
 @pytest.mark.parametrize("guard", ["CI", "GITHUB_ACTIONS", "CODEX_CLOUD"])
 def test_ci_blocks_real_side_effects(guard, monkeypatch, tmp_path):
     monkeypatch.setenv(guard, "true")
-    with patch("urllib.request.urlopen") as urlopen, patch("subprocess.Popen") as popen:
+    with (
+        patch("urllib.request.build_opener") as urlopen,
+        patch("subprocess.Popen") as popen,
+    ):
         with pytest.raises(RuntimeError, match="disabled"):
             install.download(tmp_path / "never-created")
         with pytest.raises(RuntimeError, match="disabled"):
@@ -255,3 +258,108 @@ def test_ci_blocks_real_side_effects(guard, monkeypatch, tmp_path):
         urlopen.assert_not_called()
         popen.assert_not_called()
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("value", [None, float("inf"), float("nan"), -1, 0, 150, "71"])
+def test_sensor_failures_require_cool_reading(settings, value):
+    worker = settings.workers[0]
+    worker.temperature_c = Temperature(stop=84, resume=70)
+    limits = control.Limits(worker)
+    assert limits.reason("09:00", 5000, True, value) == "temperature sensor unavailable"
+    assert limits.reason("09:00", 5000, False, 71) == "cooling down"
+    assert limits.reason("09:00", 5000, False, 70) is None
+
+
+def test_ram_hysteresis_and_schedule(settings):
+    worker = settings.workers[0]
+    worker.schedule = Schedule(start="08:00", end="18:00")
+    limits = control.Limits(worker)
+    assert limits.reason("07:59", 5000, False, None) == "outside local schedule"
+    assert limits.reason("08:00", 4096, False, None) is None
+    assert limits.reason("08:01", 1536, True, None) is None
+    assert limits.reason("08:02", 1535, True, None) == "low available RAM"
+    assert limits.reason("08:03", 4095, False, None) == "low available RAM"
+    assert limits.reason("08:04", None, True, None) == "memory reading unavailable"
+    assert limits.reason("18:00", 4096, True, None) == "outside local schedule"
+
+
+def test_sensor_timeout_stops_visible_child(tmp_path, settings, monkeypatch):
+    import sys
+    import threading
+
+    worker = settings.workers[0]
+    worker.temperature_c = Temperature(stop=84, resume=70)
+    child = Mock(pid=123)
+    child.poll.return_value = None
+    job = Mock()
+    block = threading.Event()
+    monkeypatch.setitem(sys.modules, "pythoncom", Mock())
+    monkeypatch.setattr(windows, "read_cpu_temperature", lambda: block.wait(timeout=3))
+    readings = iter([True, False])
+
+    def thermometer():
+        return 60 if next(readings) else windows.temperature(timeout=0.05)
+
+    try:
+        with (
+            patch.object(control, "verify", return_value=tmp_path / "FAKE"),
+            patch.object(control, "launch", return_value=child),
+            patch.object(control.time, "sleep"),
+            pytest.raises(RuntimeError, match="timed out"),
+        ):
+            control.supervise(
+                tmp_path, worker, lambda: 6000, thermometer, lambda pid: job, {}
+            )
+    finally:
+        block.set()
+    child.terminate.assert_called_once()
+    job.Close.assert_called_once()
+
+
+def test_changed_config_or_extra_files_block_resume(tmp_path, settings, monkeypatch):
+    folder = tmp_path / "worker"
+    worker = settings.workers[0]
+
+    def fake(path):
+        synthetic_zip(path)
+        monkeypatch.setattr(install, "SHA256", install.digest(path))
+
+    monkeypatch.setattr(install, "download", fake)
+    config = control.render(settings, worker, 1)
+    install.install(folder, config, {}, worker)
+    install.verify(folder, worker, config)
+    install.save(folder / "config.json", {**config, "background": True})
+    with pytest.raises(ValueError, match="configuration changed"):
+        install.verify(folder, worker, config)
+    install.save(folder / "config.json", config)
+    (folder / "other.dll").touch()
+    with pytest.raises(ValueError, match="Unexpected"):
+        install.verify(folder, worker, config)
+
+
+def test_refuse_weak_manifest_and_non_tls_redirect(tmp_path):
+    marker = tmp_path / "install.json"
+    marker.write_text('{"product":"PROJECT XMR"}')
+    with pytest.raises(ValueError, match="Unrecognized"):
+        install.remove(tmp_path)
+    assert marker.exists()
+    with pytest.raises(ValueError, match="non-HTTPS"):
+        install.SecureRedirect().redirect_request(
+            None, None, 302, "", {}, "http://example.invalid/file"
+        )
+
+
+def test_explicit_exit_does_not_restart_worker(settings, tmp_path):
+    child = Mock(pid=42, returncode=1)
+    child.poll.return_value = 1
+    with (
+        patch.object(control, "verify", return_value=tmp_path / "FAKE"),
+        patch.object(control, "launch", return_value=child) as launch,
+        patch.object(control.time, "sleep"),
+    ):
+        code = control.supervise(
+            tmp_path, settings.workers[0], lambda: 6000, None, lambda pid: Mock(), {}
+        )
+    assert code == 1
+    launch.assert_called_once()
+    child.terminate.assert_not_called()

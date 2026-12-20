@@ -76,11 +76,9 @@ class Limits:
 
     def reason(self, local_time, available_mb, running, temperature):
         w = self.worker
-        if w.schedule and not w.schedule.includes(local_time):
-            return "outside local schedule"
         if w.temperature_c:
             if (
-                temperature is None
+                type(temperature) not in (int, float)
                 or not math.isfinite(temperature)
                 or not 0 < temperature < 150
             ):
@@ -93,6 +91,10 @@ class Limits:
             )
             if self.cooling:
                 return "cooling down"
+        if w.schedule and not w.schedule.includes(local_time):
+            return "outside local schedule"
+        if type(available_mb) is not int or available_mb < 0:
+            return "memory reading unavailable"
         if available_mb < w.reserve_ram_mb + (0 if running else DATASET_MB):
             return "low available RAM"
         return None
@@ -111,7 +113,7 @@ def launch(exe, directory):
     )
 
 
-def supervise(directory, worker, memory, thermometer, attach):
+def supervise(directory, worker, memory, thermometer, attach, config):
     limits = Limits(worker)
     child = None
     job = None
@@ -135,8 +137,11 @@ def supervise(directory, worker, memory, thermometer, attach):
                     print(f"Paused: {reason}")
                 stop(child)
                 child = None
+                if job is not None:
+                    job.Close()
+                    job = None
             elif child is None:
-                exe = verify(directory, worker)
+                exe = verify(directory, worker, config)
                 print(f"Starting {exe}, configuration at {directory / 'config.json'}")
                 child = launch(exe, directory)
                 job = attach(child.pid)
@@ -146,6 +151,8 @@ def supervise(directory, worker, memory, thermometer, attach):
         print("Stopping PROJECT XMR.")
         return 0
     finally:
-        stop(child)
-        if job is not None:
-            job.Close()
+        try:
+            stop(child)
+        finally:
+            if job is not None:
+                job.Close()

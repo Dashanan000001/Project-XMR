@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import shutil
 import stat
 import tempfile
@@ -23,10 +24,18 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+class SecureRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            raise ValueError("Refusing non-HTTPS release redirect.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def download(target):
     require_windows()
     print(f"Downloading {URL}")
-    with urllib.request.urlopen(URL, timeout=45) as response, target.open("xb") as out:
+    opener = urllib.request.build_opener(SecureRedirect())
+    with opener.open(URL, timeout=45) as response, target.open("xb") as out:
         if not response.url.startswith("https://"):
             raise ValueError("expected an HTTPS release download")
         for chunk in iter(lambda: response.read(128 * 1024), b""):
@@ -36,9 +45,15 @@ def download(target):
 
 
 def unpack(archive, destination):
-    if digest(archive) != SHA256:
-        raise ValueError("XMRig SHA-256 mismatch. Installation stopped.")
-    with zipfile.ZipFile(archive) as release:
+    with archive.open("rb") as handle:
+        if hashlib.file_digest(handle, "sha256").hexdigest() != SHA256:
+            raise ValueError("XMRig SHA-256 mismatch. Installation stopped.")
+        handle.seek(0)
+        extract_executable(handle, destination)
+
+
+def extract_executable(handle, destination):
+    with zipfile.ZipFile(handle) as release:
         files = [
             f for f in release.infolist() if f.filename.split("/")[-1] == "xmrig.exe"
         ]
@@ -100,13 +115,43 @@ def manifest(directory):
             "No managed installation. Inspect the worker folder and run Install."
         )
     data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or data.get("product") != "PROJECT XMR":
+    fields = {
+        "sha256": r"[0-9a-f]{64}",
+        "device_id": r"[0-9a-f]{32}",
+        "name": r"[A-Za-z0-9][A-Za-z0-9-]{0,31}",
+        "version": r"[0-9]+[.][0-9]+[.][0-9]+",
+    }
+    if (
+        not isinstance(data, dict)
+        or data.get("product") != "PROJECT XMR"
+        or not all(
+            isinstance(data.get(key), str) and re.fullmatch(pattern, data[key])
+            for key, pattern in fields.items()
+        )
+    ):
         raise ValueError("Unrecognized folder. No changes made.")
     return data
 
 
-def verify(directory, worker):
+def check_contents(directory):
+    if any(
+        p.name not in MANAGED or not p.is_file() or not regular_path(p)
+        for p in directory.iterdir()
+    ):
+        raise ValueError(
+            "Unexpected files in worker folder. Inspect and move them before continuing."
+        )
+
+
+def verify(directory, worker, expected_config=None):
     info = manifest(directory)
+    check_contents(directory)
+    if expected_config is not None:
+        current = (directory / "config.json").read_text(encoding="utf-8")
+        if current != json.dumps(expected_config, indent=2) + "\n":
+            raise ValueError(
+                "Generated configuration changed. Inspect it and run the worker again."
+            )
     exe = directory / "xmrig.exe"
     if info.get("name") != worker.name or info.get("device_id") != worker.device_id:
         raise ValueError(
@@ -126,13 +171,7 @@ def verify(directory, worker):
 
 def remove(directory):
     manifest(directory)
-    if any(
-        p.name not in MANAGED or not p.is_file() or not regular_path(p)
-        for p in directory.iterdir()
-    ):
-        raise ValueError(
-            "Unexpected files in worker folder. Inspect and move them before removal."
-        )
+    check_contents(directory)
     for name in ["xmrig.exe", "hardware.json", "config.json", "install.json"]:
         (directory / name).unlink(missing_ok=True)
     directory.rmdir()
