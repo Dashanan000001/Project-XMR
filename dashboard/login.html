@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sign in · PROJECT XMR V1.0</title>
+    <link rel="icon" href="/assets/brand.svg" />
+    <link rel="stylesheet" href="/assets/style.css" />
+    <script defer src="/assets/login.js"></script>
+  </head>
+  <body class="signin">
+    <main class="panel">
+      <img src="/assets/brand.svg" width="62" height="62" alt="" />
+      <h1>PROJECT XMR <span>V1.0</span></h1>
+      <p>Distributed CPU Mining &amp; Analytics</p>
+      <form id="login">
+        <label
+          >Dashboard password<input
+            name="password"
+            type="password"
+            required
+            maxlength="256"
+            autocomplete="current-password"
+            autofocus
+        /></label>
+        <button class="primary">
+          <svg><use href="/assets/icons.svg#lock" /></svg>Sign in
+        </button>
+        <div role="alert" id="error"></div>
+      </form>
+    </main>
+  </body>
+</html>
