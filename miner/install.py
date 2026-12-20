@@ -9,6 +9,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from miner.windows import require_windows
+
 VERSION = "6.27.0"
 URL = f"https://github.com/xmrig/xmrig/releases/download/v{VERSION}/xmrig-{VERSION}-windows-x64.zip"
 SHA256 = "9511d0a00da3e7474e81bd7fb12ad58a8c95853cbd51fdc198fd2a05b6b74f34"
@@ -22,6 +24,7 @@ def digest(path):
 
 
 def download(target):
+    require_windows()
     print(f"Downloading {URL}")
     with urllib.request.urlopen(URL, timeout=45) as response, target.open("xb") as out:
         if not response.url.startswith("https://"):

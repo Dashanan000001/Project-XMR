@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 
 from miner.install import verify
+from miner.windows import require_windows
 
 DATASET_MB = 2560
 
@@ -103,6 +104,13 @@ def stop(child):
         child.wait(timeout=15)
 
 
+def launch(exe, directory):
+    require_windows()
+    return subprocess.Popen(
+        [str(exe), "--config", str(directory / "config.json")], cwd=directory
+    )
+
+
 def supervise(directory, worker, memory, thermometer, attach):
     limits = Limits(worker)
     child = None
@@ -130,10 +138,7 @@ def supervise(directory, worker, memory, thermometer, attach):
             elif child is None:
                 exe = verify(directory, worker)
                 print(f"Starting {exe}, configuration at {directory / 'config.json'}")
-                child = subprocess.Popen(
-                    [str(exe), "--config", str(directory / "config.json")],
-                    cwd=directory,
-                )
+                child = launch(exe, directory)
                 job = attach(child.pid)
             previous = reason
             time.sleep(10)

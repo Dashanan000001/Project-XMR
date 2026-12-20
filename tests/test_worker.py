@@ -191,7 +191,7 @@ def test_maintenance_interrupt_cleans_child(tmp_path, settings):
     job = Mock()
     with (
         patch.object(control, "verify", return_value=tmp_path / "FAKE"),
-        patch.object(control.subprocess, "Popen", return_value=child),
+        patch.object(control, "launch", return_value=child),
         patch.object(control.time, "sleep", side_effect=KeyboardInterrupt),
     ):
         assert (
@@ -242,3 +242,16 @@ def test_removal_refuses_redirected_directory(tmp_path):
     with pytest.raises(ValueError, match="redirected"):
         install.remove(link)
     assert (safe / "install.json").exists()
+
+
+@pytest.mark.parametrize("guard", ["CI", "GITHUB_ACTIONS", "CODEX_CLOUD"])
+def test_ci_blocks_real_side_effects(guard, monkeypatch, tmp_path):
+    monkeypatch.setenv(guard, "true")
+    with patch("urllib.request.urlopen") as urlopen, patch("subprocess.Popen") as popen:
+        with pytest.raises(RuntimeError, match="disabled"):
+            install.download(tmp_path / "never-created")
+        with pytest.raises(RuntimeError, match="disabled"):
+            control.launch(tmp_path / "unused", tmp_path)
+        urlopen.assert_not_called()
+        popen.assert_not_called()
+    assert not list(tmp_path.iterdir())

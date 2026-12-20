@@ -46,7 +46,9 @@ def test_browser(dashboard):
 
     url, password = dashboard
     with sync_playwright() as engine:
-        browser = engine.chromium.launch(executable_path=shutil.which("chromium"))
+        browser = engine.chromium.launch(
+            executable_path=shutil.which("google-chrome") or shutil.which("chromium")
+        )
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
         errors = []
         page.on("pageerror", lambda err: errors.append(str(err)))

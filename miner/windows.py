@@ -12,14 +12,14 @@ from config.settings import Worker
 
 
 def require_windows():
+    if any(os.getenv(k) for k in ("CI", "GITHUB_ACTIONS", "CODEX_CLOUD")):
+        raise RuntimeError("Worker operation is disabled in cloud development and CI.")
     if (
         sys.platform != "win32"
         or sys.maxsize <= 2**32
         or sys.getwindowsversion().major != 10
     ):
         raise RuntimeError("Worker requires Windows 10/11 x64 and 64-bit Python.")
-    if any(os.getenv(k) for k in ("CI", "GITHUB_ACTIONS", "CODEX_CLOUD")):
-        raise RuntimeError("Worker operation is disabled in cloud development and CI.")
 
 
 def check_dependencies():
