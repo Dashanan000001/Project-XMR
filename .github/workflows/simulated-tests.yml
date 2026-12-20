@@ -1,0 +1,50 @@
+name: Simulated pre-release checks
+
+on:
+  push:
+    branches: [project-xmr-v1]
+  pull_request:
+    branches: [project-xmr-v1]
+
+permissions:
+  contents: read
+
+jobs:
+  simulated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      XMR_DEMO: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12.14"
+      - name: Install verified Python wheels
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --only-binary=:all: --require-hashes -r tests/browser-requirements.txt
+          .venv/bin/python -m pip check
+          command -v google-chrome
+      - name: Parse the PowerShell entry point without running it
+        shell: pwsh
+        run: |
+          $errors = $null
+          $path = (Resolve-Path 'setup/Worker.ps1').Path
+          [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errors)
+          if ($errors) { throw ($errors | Out-String) }
+      - name: Run simulated tests with only loopback networking
+        # Only namespace setup is privileged. Run project code as the original runner.
+        # If network isolation fails, stop instead of testing with internet access.
+        run: |
+          sudo /usr/bin/unshare --net -- /bin/bash -euc '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs \
+              /usr/bin/env HOME="$3" CI=true GITHUB_ACTIONS=true XMR_DEMO=1 \
+              LD_LIBRARY_PATH="$4" .venv/bin/python -m pytest -q \
+              --disable-socket --allow-unix-socket --allow-hosts=127.0.0.1 \
+              tests/test_*.py tests/browser_smoke.py
+          ' simulated "$(id -u)" "$(id -g)" "$HOME" "${LD_LIBRARY_PATH:-}"
