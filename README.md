@@ -10,6 +10,28 @@ Manage personally owned or explicitly authorized Windows 10/11 x64 computers fro
 
 [View the mobile layout](docs/mobile.png). Both screenshots use simulated data.
 
+## CLI dashboard quick start (Windows)
+
+On a monitoring PC with Git and 64-bit Python 3.12 installed, open normal PowerShell. No administrator privileges or ZIP extraction are needed. Sign in to GitHub through your usual authenticated Git client if prompted (this repository is private).
+
+```powershell
+git clone --branch project-xmr-v1 --single-branch https://github.com/Dashanan000001/Project-XMR.git
+Set-Location Project-XMR
+```
+
+Review the checked-out source, including [dashboard_cli.py](dashboard_cli.py). From that directory:
+
+```powershell
+py -3.12 dashboard_cli.py --check
+py -3.12 dashboard_cli.py
+```
+
+The second command installs hash-locked dashboard dependencies in a separate virtual environment, checks dependency consistency, prompts for a session password, and launches the visible read-only demo dashboard on http://127.0.0.1:8787. Open that address in your browser and sign in. Ctrl+C stops the server. The existing .env and worker setup remain untouched. Subsequent launches can use the same second command; the password is selected for each session.
+
+For an existing private, validated monitor roster, use `py -3.12 dashboard_cli.py --mode live` to read pool statistics locally. The CLI never installs or starts a miner, registers startup tasks or performs remote worker operations. It works alongside the existing documented Windows worker workflow, rather than replacing it. For a remote dashboard, follow the separate HTTPS deployment instructions.
+
+The original manual dashboard quick start is retained below.
+
 ## Try the dashboard without mining
 
 Use 64-bit Python 3.12 for the tested dependency set. Run the following from the repository root. These PowerShell commands set up an isolated dashboard environment and prompt for a unique password. They leave any existing .env file untouched.
