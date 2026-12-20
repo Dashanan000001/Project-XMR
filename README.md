@@ -52,6 +52,21 @@ Paste the printed **hash line** in place of the blank XMR_PASSWORD_HASH line. Se
 
 Open [127.0.0.1:8787](http://127.0.0.1:8787) and sign in with the password you chose. The simulation is visibly labeled and uses its own SQLite file. Ctrl+C stops the dashboard. For Linux and TLS hosting see [Deployment](docs/deployment.md).
 
+## Interactive worker CLI (Windows)
+
+Use a personally owned or explicitly authorized Windows 10/11 x64 computer with 64-bit Python 3.12, Git or an extracted private checkout, and working CPU temperature sensors exposed by the LibreHardwareMonitor WMI provider. Review [worker_cli.py](worker_cli.py), the existing [worker guide](docs/windows.md), and official release pin before using it. Run in normal interactive PowerShell, not as Administrator.
+
+From the reviewed repository root:
+
+```powershell
+py -3.12 worker_cli.py --check
+py -3.12 worker_cli.py
+```
+
+The second command prompts before preparing dependencies, creates a local identity, and prompts for the public payout address and worker name if no local roster exists. New rosters use ECO and manual startup; choose appropriate stop/resume CPU temperature limits for the hardware. An existing roster is never overwritten. The CLI requires working thermal monitoring, checks hardware compatibility, asks before installing the checksum-verified XMRig release, and displays the exact local mining configuration before requiring a separate START confirmation. Ctrl+C stops the visible session. No remote execution, administrator elevation, background startup or auto-propagation is added. If approval or a prerequisite is missing, the workflow stops rather than overriding security protections.
+
+Existing users can continue using the original manual worker workflow below. The dashboard CLI remains separate. Windows end-to-end and live mining acceptance tests are still required.
+
 ## Connect real computers
 
 1. On each authorized PC run `.\setup\Worker.ps1 Prepare` and `.\setup\Worker.ps1 Identify`. Reserve a different name and generated ID for each PC.
