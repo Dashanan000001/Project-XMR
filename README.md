@@ -4,7 +4,7 @@
 
 Manage personally owned or explicitly authorized Windows 10/11 x64 computers from PowerShell. Monitor them through one password-protected dashboard on a computer or phone. The worker runs the official XMRig console locally. The dashboard reads MoneroOcean and CoinGecko over HTTPS and never launches mining software.
 
-[Windows setup](docs/windows.md) · [Dashboard deployment](docs/deployment.md) · [Metrics](docs/analytics.md) · [Removal](docs/maintenance.md) · [Troubleshooting](docs/troubleshooting.md) · [Security](SECURITY.md)
+[Pre-release audit](docs/audit.md) · [Windows setup](docs/windows.md) · [Dashboard deployment](docs/deployment.md) · [Metrics](docs/analytics.md) · [Removal](docs/maintenance.md) · [Troubleshooting](docs/troubleshooting.md) · [Security](SECURITY.md)
 
 ![Overview with eight explicitly simulated workers](docs/dashboard.png)
 
@@ -12,7 +12,7 @@ Manage personally owned or explicitly authorized Windows 10/11 x64 computers fro
 
 ## Try the dashboard without mining
 
-Use Python 3.11 or later from the repository root. These PowerShell commands set up an isolated dashboard environment and prompt for a unique password. They leave any existing .env file untouched.
+Use 64-bit Python 3.12 for the tested dependency set. Run the following from the repository root. These PowerShell commands set up an isolated dashboard environment and prompt for a unique password. They leave any existing .env file untouched.
 
 ```powershell
 py -3 -m venv .venv
@@ -51,7 +51,9 @@ Open [127.0.0.1:8787](http://127.0.0.1:8787) and sign in with the password you c
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Tests use temporary databases, synthetic addresses, fake release archives, mocked processes and HTTP responses. Never start mining in Codex, CI, GitHub Actions or on a monitoring host. The [verification notes](docs/verification.md) separate completed Linux tests from pending Windows hardware acceptance.
+The [simulated workflow](.github/workflows/simulated-tests.yml) also exercises the browser. See [verification](docs/verification.md) for pinned test dependencies, release checks and the outstanding Windows acceptance checklist.
+
+Tests use temporary databases, synthetic addresses, fake release archives, mocked processes and HTTP responses. Never start mining in Codex, CI, GitHub Actions or on a monitoring host.
 
 | Directory | Responsibility |
 | --- | --- |

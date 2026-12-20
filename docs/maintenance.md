@@ -27,10 +27,21 @@ For complete retirement remove the PC from the private roster and restart the mo
 
 ## Monitor backup and retirement
 
-Stop the monitor before copying its SQLite database and any associated -wal and -shm files together, or use SQLite's online backup interface. This example creates a new offline-readable backup of the default live path from the repository root. Choose a fresh destination for each backup.
+Use the online backup command from the repository root. Supply the actual source path from XMR_DATABASE and a new destination on a protected volume. A running monitor can continue writing. The command opens the source read-only, includes committed WAL transactions, refuses existing destinations and checks SQLite integrity and foreign keys before reporting success.
 
 ```sh
-.venv/bin/python -c "import sqlite3; s=sqlite3.connect('file:database/monitor.sqlite3?mode=ro',uri=True); d=sqlite3.connect('database/backup.sqlite3'); s.backup(d); print(d.execute('PRAGMA integrity_check').fetchone()); d.close(); s.close()"
+.venv/bin/python -m backend.backup database/monitor.sqlite3 database/backup.sqlite3
 ```
 
-Expect an ok result. On Windows substitute .venv\Scripts\python.exe. Keep the backup, private roster and secret file protected. Test restores with the server stopped and a fresh database path, using the original wallet. To retire the monitor stop its process and reverse proxy route, remove deployment credentials and retire the data, CSV files and backups according to your retention needs. Removing the monitor leaves independently running workers untouched.
+On Windows use `.venv\Scripts\python.exe`. The backup uses a self-contained SQLite file. Keep it private, encrypted at rest and separate from demo snapshots. Store the private roster and password verifier separately. Take a backup before upgrades and on a schedule appropriate to the amount of history you can afford to lose. A CSV omits application state and cannot replace this backup.
+
+### Restore drill
+
+1. Stop the monitor before switching databases. Preserve the original database and its sidecars together. Avoid copying a live main file without its WAL.
+2. Use the same backup command with the saved snapshot as source and a fresh restore path as destination. This checks the copy and avoids overwriting the backup or a working database. Reject damaged backups and recover an earlier verified copy.
+3. Point XMR_DATABASE at the restore path with the original wallet and XMR_DEMO=0. Never reuse the demo path. Start one process. Check the last poll, recent worker history, payment count, latest transaction IDs and unpaid balance against the expected backup point. Account totals can change at the next poll.
+4. If verification fails, stop the process and point back to the preserved original path. Keep the verified backup until recovery is complete.
+
+### Retirement
+
+Stop the process and reverse proxy route, remove deployment credentials and retire the data, CSV files and backups according to your retention needs. Removing the monitor leaves independently running workers untouched.

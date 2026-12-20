@@ -34,7 +34,7 @@ Set XMR_LOCAL_HTTP=1. Choose the demo or configure a roster as described in [Win
 .venv/bin/python -m uvicorn backend.app:create_app --factory --host 127.0.0.1 --port 8787 --env-file .env --no-proxy-headers
 ```
 
-Open [http://127.0.0.1:8787](http://127.0.0.1:8787) on that computer. The local mode checks both the client IP and the host name.
+Open [http://127.0.0.1:8787](http://127.0.0.1:8787) on that computer. The local mode checks both the client IP and the host name. Use a dedicated, trusted Windows account. Other local processes can reach a loopback listener. Never publish local mode through a tunnel or proxy.
 
 ### Remote HTTPS access
 
@@ -49,6 +49,9 @@ Open [http://127.0.0.1:8787](http://127.0.0.1:8787) on that computer. The local 
 
 ```caddyfile
 monitor.example.com {
+    request_body {
+        max_size 4KB
+    }
     reverse_proxy 127.0.0.1:8787
 }
 ```
@@ -56,7 +59,14 @@ monitor.example.com {
 4. Keep 8787 private. Permit external traffic only on the proxy's required ports. Ensure the proxy overrides forwarded headers, reports the original HTTPS scheme, sets a small request size limit and rate-limits login attempts. Prefer a private network or access policy for the dashboard. Never expose a worker endpoint.
 5. Open your HTTPS domain from a phone, verify TLS, sign in and compare the last poll and worker names with the pool. Test sign-out. Owners accessing the dashboard from different networks use the same URL.
 
-Sessions live in memory for up to eight hours and are invalidated on logout or restart. The app permits eight sign-in attempts per minute across the single-owner dashboard and stores up to 16 sessions. Multiple ASGI workers would duplicate polling and break session consistency. Keep one replica. Polling continues when browsers close.
+Sessions live in memory for up to eight hours and are invalidated on logout or restart. The app permits eight sign-in attempts per minute across the single-owner dashboard and stores up to 16 sessions. A successful repeat login invalidates that browser’s previous token. Logout revokes the server-side token. Only the fixed HTTPS origin should reach the proxy. The application rejects mismatched POST origins and sends HSTS for one year on HTTPS responses. Use a dedicated hostname with reliable certificate renewal. Multiple ASGI workers would duplicate polling and break session consistency. Keep one replica. Polling continues when browsers close.
+
+### Deployment checks
+
+- Keep the upstream on 127.0.0.1. Forward the public Host header unchanged and set X-Forwarded-Proto at the proxy. Do not trust arbitrary forwarding peers or allow the public to connect directly to Uvicorn. The single configured proxy and application must agree on the HTTPS origin.
+- Check an unauthenticated request to /api/summary returns 401. Check a direct plain HTTP upstream request without forwarding headers returns 403 in remote mode. Confirm TLS certificate validity, HSTS, no-store, Secure and HttpOnly cookie attributes and logout invalidation through the deployed proxy.
+- The app's limit of eight attempts per minute is global. Protect it with an edge allowlist or per-client limits to reduce lockouts. The example Caddyfile enforces a request body limit. Additional edge rate limiting depends on the provider.
+- Use distinct filenames for XMR_DATABASE and XMR_DEMO_DATABASE. Each file is bound to a wallet or to simulation. Malformed mode flags fail startup. Values must be 0 or 1.
 
 ## Resource limits and retention
 

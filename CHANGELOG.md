@@ -1,5 +1,12 @@
 # Changelog
 
+## V1.0 pre-release audit
+
+- Pinned Python wheels by version and SHA-256 and added an isolated simulation-only GitHub Actions job.
+- Hardened authentication, worker safety checks, release verification and removal.
+- Labeled simulated exports, checked payout reconciliation and added verified SQLite backups.
+- Expanded regression tests and documented open acceptance checks in the [audit](docs/audit.md).
+
 ## V1.0
 
 - Added a private JSON roster, mainnet address validation, CPU profiles, schedules, thermal thresholds and memory limits.

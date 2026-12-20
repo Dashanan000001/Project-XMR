@@ -44,7 +44,7 @@ Optional per-worker settings for an overnight schedule and thermal hysteresis fo
 }
 ```
 
-The thresholds illustrate the format. Select appropriate values from the hardware manufacturer's guidance. Leave at least 5 °C between stop and resume. When configured, the worker checks the hottest CPU sensor about every 10 seconds, pauses on a missing signal or excessive temperature, and waits for the resume threshold. A missing provider at preflight blocks launch. Sensor support varies. Keep firmware cooling and safety systems enabled.
+The thresholds illustrate the format. Select appropriate values from the hardware manufacturer's guidance. Leave at least 5 °C between stop and resume. When configured, the worker checks the hottest CPU sensor about every 10 seconds, pauses on a missing signal or excessive temperature, and waits for the resume threshold. A missing provider at preflight blocks launch. A stalled WMI query times out after five seconds and ends the supervisor and its child. Check the provider and restart manually. The software cannot detect every stale but plausible sensor reading. Sensor support varies. Keep firmware cooling and safety systems enabled.
 
 ## 2. Check, install and inspect
 
@@ -76,7 +76,7 @@ The calculation rounds down with a minimum of one thread. Thread allocation cann
 .\setup\Worker.ps1 Run
 ```
 
-This command performs real mining. Run it only on the enrolled PC. The visible XMRig console shows mining speed and share results. It reconnects after network interruptions with a 15-second retry pause. The supervisor stops mining outside the local schedule or on resource limits, and resumes when limits allow. An independent miner exit stops the supervisor. Use Ctrl+C to stop both. Windows Task Manager remains available. A per-user lock prevents simultaneous runs and maintenance.
+This command performs real mining. Run it only on the enrolled PC. The visible XMRig console shows mining speed and share results. It reconnects after network interruptions with a 15-second retry pause. The supervisor stops mining outside the local schedule or on resource limits, and resumes when limits allow. An independent miner exit stops the supervisor. Each start or resume checks the executable and the generated configuration. Unexpected files or a changed configuration stop the session for review. Change settings in the private roster only with the supervisor stopped. Use Ctrl+C to stop both. Windows Task Manager remains available. A per-user lock prevents simultaneous runs and maintenance.
 
 ## 4. Optional sign-in startup
 

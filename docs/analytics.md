@@ -14,6 +14,8 @@ The monitor reads the [MoneroOcean public route definitions](https://github.com/
 
 There are 10¹² atomic units per XMR. SQLite preserves atomic amounts as integers. Total credited is the pool's paid amount plus its unpaid balance. This is the best available accounting of mined XMR for that address. The pool controls settlement, maturity, fees and payout policy. Confirmed payouts mean the pool published a payment with a transaction ID. Check the receiving wallet for on-chain confirmation. The screen shows the newest 100 stored records and the payouts CSV includes all stored records. Payout backfill may take several polls. The lifetime amount comes from the pool independently of local backfill.
 
+The payout comparison checks saved transaction count and the exact sum in atomic units against the pool's count and amount paid. A smaller count indicates incomplete history. An equal count with differing totals, excess rows or inconsistent records for one hash raises a warning. The first stored receipt is preserved. A missing account response makes reconciliation unavailable. If a conflict persists, export the payout CSV and compare hashes, timestamps and exact amounts with the provider and receiving wallet before changing any records. Never add the history sum to the pool lifetime figure. It would count the same payouts twice.
+
 ## Activity and history
 
 - **Active** means the last reported share is within offline_minutes.
@@ -22,7 +24,7 @@ There are 10¹² atomic units per XMR. SQLite preserves atomic amounts as intege
 - The worker count comes from the roster. Average hashrate uses enrolled workers with numeric readings, including actual zeros. The combined rate and share counts use the wallet endpoint. False or missing numbers remain unavailable. Acceptance is accepted shares divided by accepted plus rejected shares when the denominator is positive.
 - Availability is active observations divided by active plus inactive observations. It excludes unknown polls and monitor downtime. Chart buckets use arithmetic means of available readings. The cumulative credited series uses the highest reported total in each bucket. A bucket with no usable observations is a gap.
 - Timestamps are stored in UTC and displayed in browser local time. The 24-hour, 7-day and 30-day intervals use 5-minute, 30-minute and 3-hour buckets respectively, never smaller than the poll interval. Only data collected since deployment appears. The refresh button reads stored data. It does not force a pool poll.
-- CSV uses Unix timestamps, rates in H/s and explicit atomic or XMR columns. Worker and account exports follow the selected chart period and include all stored names for that period.
+- CSV uses Unix timestamps, rates in H/s and explicit atomic or XMR columns. Each CSV filename and the final source column identify simulated or live data. Worker and account exports follow the selected chart period and include all stored names for that period.
 
 ## Expected returns
 
