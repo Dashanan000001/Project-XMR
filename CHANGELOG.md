@@ -4,7 +4,7 @@
 
 - Guided Windows prerequisites, local consent and custom CPU targets with thermal checks.
 - USD and INR projections, break-even tariff, monitoring container and private configuration recovery.
-- Local simulation suite passed 103 tests in 66.85 seconds. Linux CI passed 103 tests. See Actions for Windows simulation results.
+- Local simulation suite passed 103 tests in 66.85 seconds. Linux CI passed 103 tests. Windows CI passed 57 simulated tests. The Docker demo initialized as UID 10001 with networking disabled, a read-only root and no miner module.
 - Security review retained hash locks, fixed local consent gaps and restricted Docker build context and runtime privileges. No credentials or personal addresses belong in Git. No public deployment or physical Windows validation was performed. The Windows acceptance checklist remains open.
 
 
