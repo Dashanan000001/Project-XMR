@@ -1,4 +1,4 @@
-# V1.0 verification and release gates
+# V2.0 FINAL verification and release gates
 
 See the [pre-release audit](audit.md) for scope, results and limitations. The development branch stays separate from main pending owner review of the acceptance evidence.
 
@@ -30,7 +30,7 @@ For an upgrade use a clean environment, review package release notes and advisor
 
 ### CI boundaries
 
-The [workflow](../.github/workflows/simulated-tests.yml) runs on pushes and pull requests targeting project-xmr-v1. It has read-only repository access, uses pinned actions and disables persisted checkout credentials. Only checkout, interpreter provisioning and verified Python dependency installation require external access. It parses PowerShell syntax without invoking the worker. Tests run as the original unprivileged runner inside a Linux network namespace with only loopback enabled. Failure to set up isolation fails the job. Test code uses HTTP mocks and fake non-executable archives. The worker rejects CI at its CLI, downloader and process launcher. The monitor rejects live CI polling unless supplied an HTTP mock transport. Never add real wallet data, mining downloads or worker execution to CI.
+The additional Windows job parses PowerShell and runs worker and V2 tests with sockets disabled and synthetic files. The Linux job uses network isolation. The [workflow](../.github/workflows/simulated-tests.yml) runs on pushes and pull requests targeting project-xmr-v2. It has read-only repository access, uses pinned actions and disables persisted checkout credentials. Only checkout, interpreter provisioning and verified Python dependency installation require external access. It parses PowerShell syntax without invoking the worker. Tests run as the original unprivileged runner inside a Linux network namespace with only loopback enabled. Failure to set up isolation fails the job. Test code uses HTTP mocks and fake non-executable archives. The worker rejects CI at its CLI, downloader and process launcher. The monitor rejects live CI polling unless supplied an HTTP mock transport. Never add real wallet data, mining downloads or worker execution to CI.
 
 ## Outstanding acceptance checklist
 

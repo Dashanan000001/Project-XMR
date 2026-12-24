@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!backend/*.py
+!config/*.py
+!config/requirements.txt
+!dashboard/*.html
+!dashboard/*.css
+!dashboard/*.js
+!dashboard/*.svg
+!database/schema.sql

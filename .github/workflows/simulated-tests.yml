@@ -2,9 +2,9 @@ name: Simulated pre-release checks
 
 on:
   push:
-    branches: [project-xmr-v1]
+    branches: [project-xmr-v2, main]
   pull_request:
-    branches: [project-xmr-v1]
+    branches: [project-xmr-v2, main]
 
 permissions:
   contents: read
@@ -48,3 +48,22 @@ jobs:
               --disable-socket --allow-unix-socket --allow-hosts=127.0.0.1 \
               tests/test_*.py tests/browser_smoke.py
           ' simulated "$(id -u)" "$(id -g)" "$HOME" "${LD_LIBRARY_PATH:-}"
+
+  windows-simulation:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12.10"
+      - shell: powershell
+        run: |
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'setup/Worker.ps1').Path,[ref]$null,[ref]$errors)
+          if ($errors) { throw ($errors | Out-String) }
+          python -m pip install --require-hashes -r tests/requirements.txt
+          if ($LASTEXITCODE) { exit 1 }
+          python -m pytest -q --disable-socket tests/test_worker.py tests/test_v2.py

@@ -35,6 +35,22 @@ def execute(action, base):
         return
     settings = load(ROOT / "config" / "local.json")
     worker = settings.assigned(windows.device(base))
+    if action in {"install", "run", "enablestartup"}:
+        from worker_cli import confirm
+
+        if action == "install":
+            print(install.URL, install.SHA256)
+            if folder.exists():
+                install.verify(folder, worker)
+                print("Already installed and verified.")
+                return
+        phrase = {"install": "INSTALL", "run": "START", "enablestartup": "LOGON"}[
+            action
+        ]
+        confirm(
+            f"Authorize {action} for {worker.name} on this owned PC? Logon authorization permits future visible starts.",
+            phrase,
+        )
     if action == "enablestartup":
         windows.allow_startup(worker)
         install.verify(folder, worker)
@@ -47,7 +63,12 @@ def execute(action, base):
     hardware = windows.hardware()
     print(json.dumps(hardware, indent=2))
     threads = control.preflight(hardware, worker)
-    if worker.temperature_c and windows.temperature() is None:
+    if hardware["storage_mb"] < 128:
+        raise ValueError("Free at least 128 MiB on the worker drive")
+    control.check_thermal_policy(worker, threads, hardware["logical"])
+    if not worker.temperature_c:
+        print("WARNING: software thermal protection unavailable.")
+    if worker.temperature_c and hardware["cpu_temperature_c"] is None:
         raise ValueError(
             "Configured CPU sensor unavailable. Check LibreHardwareMonitor WMI."
         )
@@ -70,6 +91,7 @@ def execute(action, base):
             windows.temperature,
             windows.tie_to_console,
             config,
+            windows.cpu_usage(),
         )
 
 
@@ -91,6 +113,7 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (
+        EOFError,
         RuntimeError,
         OSError,
         ValueError,

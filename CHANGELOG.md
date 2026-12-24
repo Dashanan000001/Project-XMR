@@ -1,5 +1,13 @@
 # Changelog
 
+## V2.0 FINAL release candidate
+
+- Guided Windows prerequisites, local consent and custom CPU targets with thermal checks.
+- USD and INR projections, break-even tariff, monitoring container and private configuration recovery.
+- Local simulation suite passed 103 tests in 66.85 seconds. Linux CI passed 103 tests. Windows CI passed 57 simulated tests. The Docker demo initialized as UID 10001 with networking disabled, a read-only root and no miner module.
+- Security review retained hash locks, fixed local consent gaps and restricted Docker build context and runtime privileges. No credentials or personal addresses belong in Git. No public deployment or physical Windows validation was performed. The Windows acceptance checklist remains open.
+
+
 ## V1.0 pre-release audit
 
 - Pinned Python wheels by version and SHA-256 and added an isolated simulation-only GitHub Actions job.

@@ -93,7 +93,7 @@ async def test_end_to_end(app, settings):
         assert all(
             s in cookie for s in ["HttpOnly", "Secure", "SameSite=strict", "__Host-"]
         )
-        assert "PROJECT XMR V1.0" in (await c.get("/")).text
+        assert "PROJECT XMR V2.0 FINAL" in (await c.get("/")).text
         for _ in range(50):
             result = await c.get("/api/summary")
             if result.json()["ts"]:

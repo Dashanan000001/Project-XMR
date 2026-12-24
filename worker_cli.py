@@ -4,10 +4,10 @@ import argparse
 import ctypes
 import json
 import os
-from pathlib import Path
 import struct
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 ENV = ROOT / ".venv-worker"
@@ -30,8 +30,12 @@ def check_host():
         raise ValueError("Open normal PowerShell, not Administrator PowerShell.")
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise ValueError("An interactive local terminal is required.")
-    for item in ("setup/requirements.txt", "config/requirements.txt",
-                 "miner/__main__.py", "config.example.json"):
+    for item in (
+        "setup/requirements.txt",
+        "config/requirements.txt",
+        "miner/__main__.py",
+        "config.example.json",
+    ):
         if not (ROOT / item).is_file():
             raise ValueError(f"Missing source file: {item}")
 
@@ -49,8 +53,17 @@ def bootstrap():
     python = ENV / "Scripts" / "python.exe"
     if not python.is_file():
         run(sys.executable, "-m", "venv", str(ENV))
-    run(python, "-m", "pip", "--disable-pip-version-check", "install",
-        "--require-hashes", "--only-binary=:all:", "-r", str(ROOT / "setup/requirements.txt"))
+    run(
+        python,
+        "-m",
+        "pip",
+        "--disable-pip-version-check",
+        "install",
+        "--require-hashes",
+        "--only-binary=:all:",
+        "-r",
+        str(ROOT / "setup/requirements.txt"),
+    )
     run(python, "-m", "pip", "check")
     run(python, str(Path(__file__).resolve()), "--session")
 
@@ -66,7 +79,14 @@ def new_roster(device_id):
     worker = raw["workers"][0]
     worker["name"] = input("Unique worker name (letters, numbers, hyphens): ").strip()
     worker["device_id"] = device_id
-    worker["profile"] = "ECO"
+    worker["profile"] = (
+        input("ECO, BALANCED, PERFORMANCE, CUSTOM-80 [default] or CUSTOM: ")
+        .strip()
+        .upper()
+        or "CUSTOM-80"
+    )
+    if worker["profile"] == "CUSTOM":
+        worker["target_percent"] = int(input("Target percentage (1-100): "))
     worker["startup"] = "manual"
     print("Choose CPU temperature stop/resume limits appropriate to your hardware.")
     worker["temperature_c"] = {
@@ -90,7 +110,9 @@ def show(settings, worker):
 
 def enforce_policy(worker):
     if worker.startup != "manual":
-        raise ValueError("This CLI only supports manual, foreground operation. Review the existing roster.")
+        raise ValueError(
+            "This CLI only supports manual, foreground operation. Review the existing roster."
+        )
     if worker.temperature_c is None:
         raise ValueError("Configure CPU temperature monitoring before using this CLI.")
 
@@ -129,7 +151,7 @@ def session():
         install.verify(folder, worker)
         print("Existing worker verified; no reinstall.")
     else:
-        confirm("Install the pinned, checksum-verified XMRig release on this computer?", "INSTALL")
+        print("Review the release at", install.URL, "SHA256", install.SHA256)
         run(sys.executable, "-m", "miner", "install")
     install.verify(folder, worker)
     # Re-check the private configuration after installation before displaying it.
@@ -137,15 +159,18 @@ def session():
     if current != settings:
         raise ValueError("Configuration changed. Review it by restarting the CLI.")
     show(current, current.assigned(local_id))
-    confirm("Start actual mining now? Electricity and hardware resources will be used. "
-            "Keep this terminal open; press Ctrl+C to stop.", "START")
+    print(
+        "Mining uses electricity. Keep the visible terminal open and press Ctrl+C to stop."
+    )
     if load(CONFIG) != current:
         raise ValueError("Configuration changed. Mining was not started.")
     run(sys.executable, "-m", "miner", "run")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Interactive, visible local XMR worker installer")
+    parser = argparse.ArgumentParser(
+        description="Interactive, visible local XMR worker installer"
+    )
     parser.add_argument("--check", action="store_true", help="Check prerequisites only")
     parser.add_argument("--session", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -158,8 +183,15 @@ def main():
         else:
             bootstrap()
         return 0
-    except (ValueError, OSError, RuntimeError, ImportError, KeyError,
-            subprocess.CalledProcessError, EOFError) as exc:
+    except (
+        ValueError,
+        OSError,
+        RuntimeError,
+        ImportError,
+        KeyError,
+        subprocess.CalledProcessError,
+        EOFError,
+    ) as exc:
         print(f"Worker setup stopped: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
