@@ -104,7 +104,10 @@ class Temperature(Strict):
 class Worker(Strict):
     name: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9-]{0,31}$")
     device_id: str = Field(pattern=r"^[a-f0-9]{32}$")
-    profile: Literal["ECO", "BALANCED", "PERFORMANCE", "MAXIMUM"] = "BALANCED"
+    profile: Literal[
+        "ECO", "BALANCED", "PERFORMANCE", "MAXIMUM", "CUSTOM-80", "CUSTOM"
+    ] = "BALANCED"
+    target_percent: int | None = Field(None, ge=1, le=100)
     threads: int | None = Field(None, ge=1, le=1024)
     reserve_ram_mb: int = Field(1536, ge=512, le=1048576)
     schedule: Schedule | None = None
@@ -119,10 +122,24 @@ class Worker(Strict):
             raise ValueError("reserved worker name")
         return value
 
+    @model_validator(mode="after")
+    def check_target(self):
+        if (self.profile == "CUSTOM") != (self.target_percent is not None):
+            raise ValueError(
+                "Set target_percent only for CUSTOM and always for that profile"
+            )
+        return self
+
+    @property
+    def percent(self):
+        return self.target_percent or (
+            80 if self.profile == "CUSTOM-80" else PROFILES[self.profile] * 25
+        )
+
     def allocation(self, logical: int) -> int:
         if logical < 1 or (self.threads and self.threads > logical):
             raise ValueError("invalid thread count for this CPU")
-        return self.threads or max(1, logical * PROFILES[self.profile] // 4)
+        return self.threads or max(1, logical * self.percent // 100)
 
 
 class Settings(Strict):

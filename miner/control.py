@@ -11,6 +11,13 @@ from miner.windows import require_windows
 DATASET_MB = 2560
 
 
+def check_thermal_policy(worker, threads, logical):
+    if (
+        threads * 2 > logical or (worker.threads is None and worker.percent > 50)
+    ) and not worker.temperature_c:
+        raise ValueError("Above 50% requires configured CPU temperature monitoring")
+
+
 def preflight(hardware, worker):
     if (
         hardware["architecture"].upper() not in {"AMD64", "X86_64"}
@@ -113,7 +120,7 @@ def launch(exe, directory):
     )
 
 
-def supervise(directory, worker, memory, thermometer, attach, config):
+def supervise(directory, worker, memory, thermometer, attach, config, usage=None):
     limits = Limits(worker)
     child = None
     job = None
@@ -126,11 +133,17 @@ def supervise(directory, worker, memory, thermometer, attach, config):
             if child is not None and child.poll() is not None:
                 print(f"XMRig exited ({child.returncode}). Supervisor stopping.")
                 return child.returncode
+            free = memory()
+            temp = thermometer() if worker.temperature_c else None
+            if usage:
+                print(
+                    f"System CPU {usage()} | free RAM {free} MiB | CPU temperature {temp if temp is not None else 'unavailable'}"
+                )
             reason = limits.reason(
                 datetime.now().strftime("%H:%M"),
-                memory(),
+                free,
                 child is not None,
-                thermometer() if worker.temperature_c else None,
+                temp,
             )
             if reason:
                 if reason != previous:

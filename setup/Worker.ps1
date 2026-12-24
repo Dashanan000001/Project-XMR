@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('Prepare', 'Identify', 'Check', 'Install', 'Run', 'Status',
+    [ValidateSet('Setup','Prerequisites','Prepare', 'Identify', 'Check', 'Install', 'Run', 'Status',
                  'EnableStartup', 'DisableStartup', 'Uninstall')]
     [string]$Action
 )
@@ -21,18 +21,48 @@ if ($env:CI -or $env:GITHUB_ACTIONS -or $env:CODEX_CLOUD) {
 
 Push-Location $Root
 try {
-    if ($Action -eq 'Prepare') {
+    if ($Action -in @('Setup','Prerequisites','Prepare')) {
+        $Log = Join-Path $Root 'setup.log'
+        function Write-SetupEvent([string]$Event) {
+            Add-Content -LiteralPath $Log -Value "$(Get-Date -Format o) $Event"
+        }
+        Write-SetupEvent "Starting $Action"
+        if ($Action -ne 'Prepare') {
+            foreach ($Package in @('Git.Git','Python.Python.3.12')) {
+                if ($Package -eq 'Git.Git' -and (Get-Command git.exe -ErrorAction SilentlyContinue)) { continue }
+                if ($Package -like 'Python*' -and (Get-Command py.exe -ErrorAction SilentlyContinue)) {
+                    & py.exe -3.12 -c "import sys; sys.exit(int(sys.maxsize <= 2**32))"
+                    if ($LASTEXITCODE -eq 0) { continue }
+                }
+                if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { throw 'Install Microsoft App Installer or install official prerequisites manually.' }
+                & winget.exe show --id $Package --exact --source winget
+                if ($LASTEXITCODE -ne 0 -or (Read-Host "Type YES to install $Package via WinGet") -cne 'YES') { throw 'Prerequisite installation cancelled.' }
+                & winget.exe install --id $Package --exact --source winget --architecture x64
+                if ($LASTEXITCODE -ne 0) { throw "WinGet failed for $Package" }
+                Write-SetupEvent "Installed $Package"
+                $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
+            }
+            if ($Action -eq 'Setup') {
+                & py.exe -3.12 worker_cli.py
+                if ($LASTEXITCODE -ne 0) { throw 'Setup stopped. Review the console and retry.' }
+                Write-SetupEvent 'Session ended'
+                return
+            }
+        }
         if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
             if (-not (Get-Command py.exe -ErrorAction SilentlyContinue)) {
                 throw 'Install 64-bit Python 3.11+ with its Windows py launcher first.'
             }
-            & py.exe -3 -m venv .venv-worker
+            & py.exe -3.12 -m venv .venv-worker
             if ($LASTEXITCODE -ne 0) { throw 'Could not create .venv-worker.' }
         }
         & $Python -c "import sys; sys.exit(0 if sys.version_info >= (3,11) and sys.maxsize > 2**32 else 1)"
         if ($LASTEXITCODE -ne 0) { throw '64-bit Python 3.11+ required.' }
         & $Python -m pip install -r setup/requirements.txt
         if ($LASTEXITCODE -ne 0) { throw 'Worker dependency installation failed.' }
+        & $Python -m pip check
+        if ($LASTEXITCODE -ne 0) { throw 'Dependency verification failed.' }
+        Write-SetupEvent 'Dependencies checked'
         Write-Host 'Dependencies ready. Run Identify next. No miner has been started.'
     } else {
         if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
@@ -43,6 +73,9 @@ try {
         & $Python -m miner $Action.ToLowerInvariant()
         if ($LASTEXITCODE -ne 0) { throw "Worker command failed: $Action" }
     }
+} catch {
+    if ($Log) { Write-SetupEvent "Stopped $Action" }
+    throw
 } finally {
     Pop-Location
 }
