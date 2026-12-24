@@ -156,7 +156,8 @@ function workers() {
       )
       .join("") || '<tr><td colspan="7">No workers with this status</td></tr>';
 }
-function financials(rows) {
+function financials(rows,currency="USD") {
+  const money=n=>currency==="INR"&&n!=null?n.toLocaleString("en-IN",{style:"currency",currency}):usd(n);
   const labels = {
     hour: "Hourly",
     day: "Daily",
@@ -170,7 +171,7 @@ function financials(rows) {
     Object.entries(rows)
       .map(
         ([key, r]) => `<tr><td>${labels[key]}</td><td>${fmt(r.xmr, 9)}</td>
-    <td>${usd(r.usd)}</td><td>${usd(r.electricity)}</td><td><span class="${r.net == null ? "" : r.net < 0 ? "bad" : "good"}">${usd(r.net)}</span></td></tr>`,
+    <td>${money(r.inr??r.usd)}</td><td>${money(r.electricity)}</td><td><span class="${r.net == null ? "" : r.net < 0 ? "bad" : "good"}">${money(r.net)}</span></td></tr>`,
       )
       .join("") +
     "</tbody></table>"
@@ -200,7 +201,7 @@ function scenarioDefaults() {
     computers: data.workers.length,
     per_worker: data.average?.toFixed(2),
     combined: data.rate,
-    hours: 24,
+    currency:"USD",hours: 24,
     price: data.price,
     difficulty: data.difficulty,
     reward: data.reward,
@@ -216,6 +217,9 @@ function scenarioDefaults() {
 }
 $("#scenario").oninput = (e) => {
   editing = true;
+  if(e.target.name==="currency"){
+    for(const key of ["price","cost"]) $("#scenario").elements[key].value="";
+  }
   if (["computers", "per_worker"].includes(e.target.name))
     $("#scenario").elements.combined.value = "";
   $("#result").hidden = true;
@@ -226,14 +230,14 @@ $("#scenario").onsubmit = async (e) => {
   const payload = Object.fromEntries(
     [...new FormData(e.currentTarget)].map(([k, v]) => [
       k,
-      v === "" ? null : Number(v),
+      k==="currency"?v:v === "" ? null : Number(v),
     ]),
   );
   try {
     const result = await api("calculate", payload);
     $("#scenarioTitle").textContent =
-      "Projected returns at " + rate(result.rate);
-    $("#scenarioTable").innerHTML = financials(result.periods);
+      "Projected returns at " + rate(result.rate)+" · Break-even "+(result.break_even==null?"—":fmt(result.break_even,5)+" "+result.currency+"/kWh");
+    $("#scenarioTable").innerHTML = financials(result.periods,result.currency);
     $("#calcError").textContent = "";
     $("#result").hidden = false;
   } catch {

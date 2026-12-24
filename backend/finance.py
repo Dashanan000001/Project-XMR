@@ -1,5 +1,7 @@
 """Expected-value model, independent of paid and unpaid pool balances."""
 
+from typing import Literal
+
 from pydantic import Field
 
 from config.settings import Strict
@@ -8,6 +10,7 @@ DAYS = {"hour": 1 / 24, "day": 1, "week": 7, "month": 30, "year": 365}
 
 
 class Scenario(Strict):
+    currency: Literal["USD", "INR"] = "USD"
     computers: int = Field(ge=1, le=100000)
     per_worker: float = Field(ge=0, le=1e12)
     combined: float | None = Field(None, ge=0, le=1e15)
@@ -26,11 +29,22 @@ class Scenario(Strict):
             else self.computers * self.per_worker
         )
         xmr = expected(rate, self.hours, self.difficulty, self.reward, self.fee)
+        rows = financials(
+            xmr, self.price, self.computers * self.watts, self.cost, self.hours
+        )
+        if self.currency == "INR":
+            for row in rows.values():
+                row["inr"] = row.pop("usd")
         return {
             "rate": rate,
-            "periods": financials(
-                xmr, self.price, self.computers * self.watts, self.cost, self.hours
-            ),
+            "currency": self.currency,
+            "break_even": xmr
+            * self.price
+            * 1000
+            / (self.watts * self.computers * self.hours)
+            if self.hours * self.watts
+            else None,
+            "periods": rows,
         }
 
 
