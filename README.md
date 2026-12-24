@@ -5,6 +5,7 @@
 PROJECT XMR brings together a local, explicitly authorized Windows mining workflow and a separate read-only dashboard for monitoring pool-reported performance.
 
 > **Pre-release / evaluation build:** Automated simulated tests have passed. Actual Windows installation, thermal behavior, startup and live mining/payout acceptance are still pending. Do not treat this build as production-validated.
+[Combined Windows installer and thermal checks](docs/windows.md#combined-first-run-installer-1)
 
 | Component | What it does | Interface |
 | --- | --- | --- |
