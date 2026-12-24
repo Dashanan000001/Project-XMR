@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 ENV = ROOT / ".venv-worker"
 CONFIG = ROOT / "config" / "local.json"
+GUIDED = os.getenv("PROJECT_XMR_GUIDED") == "1"
 
 
 def confirm(message, phrase, read=input):
@@ -80,18 +81,18 @@ def new_roster(device_id):
     worker["name"] = input("Unique worker name (letters, numbers, hyphens): ").strip()
     worker["device_id"] = device_id
     worker["profile"] = (
-        input("ECO, BALANCED, PERFORMANCE, CUSTOM-80 [default] or CUSTOM: ")
+        input("ECO [default], BALANCED, PERFORMANCE, CUSTOM-80 or CUSTOM: " if GUIDED else "ECO, BALANCED, PERFORMANCE, CUSTOM-80 [default] or CUSTOM: ")
         .strip()
         .upper()
-        or "CUSTOM-80"
+        or ("ECO" if GUIDED else "CUSTOM-80")
     )
     if worker["profile"] == "CUSTOM":
         worker["target_percent"] = int(input("Target percentage (1-100): "))
     worker["startup"] = "manual"
     print("Choose CPU temperature stop/resume limits appropriate to your hardware.")
     worker["temperature_c"] = {
-        "stop": int(input("Stop temperature (degrees C): ")),
-        "resume": int(input("Resume temperature (degrees C): ")),
+        "stop": int(input("Stop temperature (degrees C) [75]: ") or "75"),
+        "resume": int(input("Resume temperature (degrees C) [65]: ") or "65"),
     }
     return Settings.model_validate(raw)
 
@@ -142,6 +143,9 @@ def session():
         confirm("Save this private, local configuration?", "SAVE")
         with CONFIG.open("x", encoding="utf-8") as stream:
             stream.write(settings.model_dump_json(indent=2) + "\n")
+    if GUIDED:
+        from thermal_setup import preflight
+        preflight(windows.temperature, worker.temperature_c.stop, base / "sensors", confirm)
     # The existing worker performs compatibility, memory and sensor checks.
     run(sys.executable, "-m", "miner", "check")
     folder = base / "worker"
@@ -164,6 +168,10 @@ def session():
     )
     if load(CONFIG) != current:
         raise ValueError("Configuration changed. Mining was not started.")
+    if GUIDED:
+        print("Set the live dashboard password in the new console. Open http://127.0.0.1:8787")
+        subprocess.Popen([sys._base_executable, str(ROOT / "dashboard_cli.py"), "--mode", "live"],
+                         cwd=ROOT, creationflags=subprocess.CREATE_NEW_CONSOLE)
     run(sys.executable, "-m", "miner", "run")
 
 

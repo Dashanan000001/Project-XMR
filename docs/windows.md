@@ -91,3 +91,15 @@ Stop Run. Set startup to `logon` in that worker's roster entry, then enable the 
 To opt out, run `.\setup\Worker.ps1 DisableStartup` and restore `manual`. EnableStartup creates **PROJECT XMR - Visible Worker.lnk** in the current user's Startup folder. Inspect it with `shell:startup` or Windows Startup Apps. It runs the normal console python.exe with `-m miner logon` in this checkout. It does not run before sign-in or while the PC is asleep or powered off. No service, automatic login, registry autorun or remote control is installed. See [maintenance](maintenance.md) before moving the checkout.
 
 The guided setup requires a working sensor. In manual mode a target above 50% or an explicit count above half the logical threads requires configured thermal protection. The 443 TCP probe is diagnostic only. Hardware data remains local.
+
+## Combined first run (installer-1)
+
+From ordinary PowerShell on a fresh x64 Windows PC with WinGet and GitHub repository access, run the following. Use a new destination. Approve Git installation and sign in to GitHub as needed.
+
+```powershell
+winget install -e --id Git.Git --source winget; & "$env:ProgramFiles\Git\cmd\git.exe" clone -b installer-1 --depth 1 https://github.com/Dashanan000001/Project-XMR.git "$HOME\Project-XMR"; if ($?) { & "$HOME\Project-XMR\start.cmd" }
+```
+
+Run start.cmd directly on subsequent visits after closing both consoles. The launcher uses Python 3.12, prompts for ownership and a public receiving address and defaults new workers to ECO and 75/65 C. Review limits for your hardware. Existing settings remain in effect. If the CPU sensor is absent, SENSOR authorizes downloading SHA-256 pinned LibreHardwareMonitor 0.9.6 and requesting elevation for that monitor only. Keep it open. Three valid samples below the stop threshold are required. A blocked driver or absent WMI signal must be resolved without weakening Windows protections. Frozen readings may go undetected.
+
+The live dashboard opens a separate console after installation verification. Set its password and visit http://127.0.0.1:8787. Confirm START separately to mine. Check each console for errors. Ctrl+C stops each independently. Exit LibreHardwareMonitor separately. If closed, a later setup may extract a fresh verified copy. Remove unused LHM-* folders under %LOCALAPPDATA%\Project-XMR\sensors after exiting the monitor. Worker uninstall leaves these and shared Git and Python installations intact. Physical installation, thermal performance and live payouts remain unverified.
