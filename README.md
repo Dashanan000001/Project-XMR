@@ -1,4 +1,4 @@
-# PROJECT XMR V1.0
+# PROJECT XMR V2.0 FINAL
 
 **Monero CPU mining management and centralized worker analytics** · MR. DASHANAN
 
@@ -18,7 +18,7 @@ The dashboard never launches mining software. Workers are operated only on owned
 
 [Pre-release audit](docs/audit.md) · [Windows setup](docs/windows.md) · [Dashboard deployment](docs/deployment.md) · [Metrics](docs/analytics.md) · [Removal](docs/maintenance.md) · [Troubleshooting](docs/troubleshooting.md) · [Security](SECURITY.md)
 
-![Overview with eight explicitly simulated workers](docs/dashboard.png)
+Previous V1 interface with simulated data [desktop](docs/dashboard.png)
 
 [View the mobile layout](docs/mobile.png). Both screenshots use simulated data.
 
@@ -27,7 +27,7 @@ The dashboard never launches mining software. Workers are operated only on owned
 On a monitoring PC with Git and 64-bit Python 3.12 installed, open normal PowerShell. No administrator privileges or ZIP extraction are needed. Sign in through your usual authenticated Git client if access is restricted.
 
 ```powershell
-git clone https://github.com/Dashanan000001/Project-XMR.git
+git clone --branch project-xmr-v2 https://github.com/Dashanan000001/Project-XMR.git
 Set-Location Project-XMR
 ```
 
@@ -66,16 +66,21 @@ Open [127.0.0.1:8787](http://127.0.0.1:8787) and sign in with the password you c
 
 ## Interactive worker CLI (Windows)
 
+From an authenticated GitHub session download and extract the [review candidate](https://github.com/Dashanan000001/Project-XMR/archive/refs/heads/project-xmr-v2.zip) if Git is missing. Inspect setup/Worker.ps1 and the Python sources first. Use the extracted root in normal PowerShell. Prerequisites is optional. Setup also checks Git and Python through Microsoft WinGet, shows official package details and requests consent before installation. If the launcher is unavailable after installation reopen PowerShell. Never bypass execution policy. Review setup.log for stage events.
+
+Enter only the public Cake Wallet Monero mainnet receiving address, never keys or wallet credentials. Confirm SAVE, INSTALL and START locally. The pool credits the configured address under its own payout thresholds and fee rules. PROJECT XMR cannot transfer funds. Each worker makes an outbound TLS connection to MoneroOcean. The dashboard independently reads wallet statistics via HTTPS. CPU, RAM and temperature readings remain in the local terminal.
+
+
 Use a personally owned or explicitly authorized Windows 10/11 x64 computer with 64-bit Python 3.12, Git or an extracted reviewed checkout, and working CPU temperature sensors exposed by the LibreHardwareMonitor WMI provider. Review [worker_cli.py](worker_cli.py), the existing [worker guide](docs/windows.md), and official release pin before using it. Run in normal interactive PowerShell, not as Administrator.
 
 From the reviewed repository root:
 
 ```powershell
-py -3.12 worker_cli.py --check
-py -3.12 worker_cli.py
+.\setup\Worker.ps1 Prerequisites
+.\setup\Worker.ps1 Setup
 ```
 
-The second command prompts before preparing dependencies, creates a local identity, and prompts for the public payout address and worker name if no local roster exists. New rosters use ECO and manual startup; choose appropriate stop/resume CPU temperature limits for the hardware. An existing roster is never overwritten. The CLI requires working thermal monitoring, checks hardware compatibility, asks before installing the checksum-verified XMRig release, and displays the exact local mining configuration before requiring a separate START confirmation. Ctrl+C stops the visible session. No remote execution, administrator elevation, background startup or auto-propagation is added. If approval or a prerequisite is missing, the workflow stops rather than overriding security protections.
+Setup prompts before preparing dependencies, creates a local identity, and prompts for the public payout address and worker name if no local roster exists. New rosters default to CUSTOM-80 and manual startup. Select ECO for initial thermal validation and choose manufacturer-appropriate temperature limits. An existing roster is never overwritten. The CLI requires working thermal monitoring, checks hardware compatibility, asks before installing the checksum-verified XMRig release, and displays the exact local mining configuration before requiring a separate START confirmation. Ctrl+C stops the visible session. No remote execution, administrator elevation, background startup or auto-propagation is added. If approval or a prerequisite is missing, the workflow stops rather than overriding security protections.
 
 Existing users can continue using the original manual worker workflow below. The dashboard CLI remains separate. Windows end-to-end and live mining acceptance tests are still required.
 
@@ -91,7 +96,7 @@ Existing users can continue using the original manual worker workflow below. The
 - The pool reports wallet hashrate, share counts, paid and unpaid amounts, payouts and the latest share for each worker when available. Unavailable readings appear as dashes or chart gaps.
 - Compare workers over 24 hours, 7 days and 30 days. Choose a worker in the table, select another under **Compare with**, then change the metric or time range. CSV exports preserve raw observations.
 - The calculator models hourly through annual returns and optional electricity charges. Set the electricity rate to zero for free power. Confirmed payout records and forecasts have separate views. Pool payment records do not verify blockchain confirmations.
-- V1.0 supports MoneroOcean. The roster is local and owner-managed. Other providers require a new data adapter and verified worker settings. See [Metric definitions](docs/analytics.md).
+- V2.0 FINAL supports MoneroOcean. The roster is local and owner-managed. Other providers require a new data adapter and verified worker settings. See [Metric definitions](docs/analytics.md).
 
 ## Development and verification
 
@@ -114,3 +119,33 @@ Tests use temporary databases, synthetic addresses, fake release archives, mocke
 | tests, docs | Simulation tests and operating guides |
 
 See [PLAN.md](PLAN.md) and [CHANGELOG.md](CHANGELOG.md) for scope and release notes.
+
+## Operations
+
+Use Intel or AMD x64 with SSE2, 128 MiB free worker storage after dependencies and 2,560 MiB available RAM plus the configured reserve. For an 8 GB PC start with ECO. ECO, BALANCED, PERFORMANCE and CUSTOM-80 target 25%, 50%, 75% and 80% of logical threads. CUSTOM needs target_percent from 1 to 100. Integer thread counts round down to at least one. Explicit threads override profiles. CPU utilization varies. Above half load requires thermal monitoring. Check reports the pool TCP probe on 443 independently of actual TLS authentication.
+
+Use Ctrl+C for a visible stop. For an emergency end the matching supervisor and child in Task Manager. Optional EnableStartup needs startup set to logon and local LOGON confirmation. Startup occurs at user sign-in. Sleep and hibernation suspend work. Shutdown ends it.
+
+Run these individually as needed from the checkout. Stop before changing configuration. For repair, preserve the roster, inspect files, uninstall and repeat Setup on the same reviewed revision. For updates review the new revision and pins first.
+
+```powershell
+.\setup\Worker.ps1 Check
+.\setup\Worker.ps1 Status
+Get-Content .\setup.log
+.\.venv-worker\Scripts\python.exe -m pip check
+.\.venv-worker\Scripts\python.exe -m config.copy config/local.json config/backup.json
+# Restore only after moving the current file to a safe private location
+.\.venv-worker\Scripts\python.exe -m config.copy config/backup.json config/local.json
+.\setup\Worker.ps1 DisableStartup
+.\setup\Worker.ps1 Uninstall
+```
+
+For complete retirement follow [removal and database recovery](docs/maintenance.md). If Check fails verify RAM, sensor availability and the local roster. For a blocked download leave protection enabled and consult [troubleshooting](docs/troubleshooting.md).
+
+## Calculator and remote access
+
+Choose USD or INR and supply the XMR price and tariff in that currency. Changing currency clears both inputs. No automatic FX conversion occurs. Choose 5, 10, 15, 20 or 24 hours or enter another duration. Break-even is estimated after-fee revenue divided by consumed kWh. Zero consumption has no finite break-even tariff. Returns fluctuate. See [formulas](docs/analytics.md).
+
+For a separate monitor on a small Linux VPS see [Docker and HTTPS](docs/deployment.md). Use the HTTPS domain on mobile. The browser refreshes stored readings each minute. Set poll_seconds in the private roster for upstream polling. Outages and HTTP 429 responses leave affected values unavailable until the next poll.
+
+[Release notes and test status](CHANGELOG.md) · [Outstanding acceptance](docs/verification.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE). No public reuse license has been granted.

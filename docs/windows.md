@@ -66,7 +66,9 @@ Install verifies the official [XMRig 6.27.0 Windows x64 archive](https://github.
 | ECO | 25% | 1 |
 | BALANCED | 50% | 2 |
 | PERFORMANCE | 75% | 3 |
-| MAXIMUM | 100% | 4 |
+| CUSTOM-80 | 80% | 3 |
+| CUSTOM | target_percent | varies |
+| MAXIMUM (legacy) | 100% | 4 |
 
 The calculation rounds down with a minimum of one thread. Thread allocation cannot guarantee CPU utilization or hashrate. Cache size, background work, sustained temperatures, cooling and power limits matter. Start the Dell Latitude 7480 at ECO, measure sustained temperatures and wall power and compare BALANCED once stable. XMRig runs at low priority with GPU, HTTP API, MSR changes and huge pages disabled. Its standard 1% developer donation remains configured.
 
@@ -87,3 +89,5 @@ Stop Run. Set startup to `logon` in that worker's roster entry, then enable the 
 ```
 
 To opt out, run `.\setup\Worker.ps1 DisableStartup` and restore `manual`. EnableStartup creates **PROJECT XMR - Visible Worker.lnk** in the current user's Startup folder. Inspect it with `shell:startup` or Windows Startup Apps. It runs the normal console python.exe with `-m miner logon` in this checkout. It does not run before sign-in or while the PC is asleep or powered off. No service, automatic login, registry autorun or remote control is installed. See [maintenance](maintenance.md) before moving the checkout.
+
+The guided setup requires a working sensor. In manual mode a target above 50% or an explicit count above half the logical threads requires configured thermal protection. The 443 TCP probe is diagnostic only. Hardware data remains local.

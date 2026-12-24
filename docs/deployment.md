@@ -71,3 +71,14 @@ Sessions live in memory for up to eight hours and are invalidated on logout or r
 ## Resource limits and retention
 
 Use the default five-minute poll interval on the 8 GB development machine. Each poll makes five concurrent requests, plus at most one older payout page during backfill. HTTP read timeouts and a total request deadline bound waiting. Data is written transactionally using SQLite WAL. Observations older than 31 days are pruned. Payment records remain until the database is retired. The 24-hour, 7-day and 30-day chart queries return at most 337 buckets. Fleet availability counts are precomputed at ingestion. CSV responses stream in chunks. Avoid network file shares for SQLite. Back up as described in [maintenance](maintenance.md).
+
+## Monitoring container on Linux
+
+A small paid DigitalOcean Droplet with persistent storage is one option subject to current provider approval for read-only pool analytics. Compute, backup and bandwidth charges apply. Never deploy the worker there. Use a dedicated Linux host with Caddy as above. Build from reviewed source. Create a private .env.cloud with only XMR_PASSWORD_HASH, XMR_LOCAL_HTTP=0 and XMR_DEMO=0. Place the private roster at private/local.json and create a data directory. Grant UID 10001 read access to the roster and write access to data. Protect both with restrictive permissions.
+
+```sh
+docker build -t project-xmr:2 .
+docker run --name xmr-monitor --network host --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,size=32m --env-file .env.cloud -v "$PWD/private:/private:ro" -v "$PWD/data:/data:rw" project-xmr:2
+```
+
+Host networking lets Caddy reach the loopback-only listener. This shares the host network namespace and requires a trusted single-purpose host. No host ports are published. The image excludes the worker and personal files. Back up data/live.sqlite3. The optional build secret build_ca can supply an approved trusted CA bundle to pip behind a corporate proxy.
