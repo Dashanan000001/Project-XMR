@@ -7,6 +7,16 @@ PROJECT XMR brings together a local, explicitly authorized Windows mining workfl
 > **Pre-release / evaluation build:** Automated simulated tests have passed. Actual Windows installation, thermal behavior, startup and live mining/payout acceptance are still pending. Do not treat this build as production-validated.
 [Combined Windows installer and thermal checks](docs/windows.md#combined-first-run-installer-1)
 
+## Copy the PowerShell command
+
+Use standard 64-bit PowerShell on a fresh authorized Windows 10/11 x64 PC with WinGet, GitHub access and no existing Project-XMR folder in your profile. Approve Git installation and sign in when prompted.
+
+```powershell
+winget install -e --id Git.Git --scope machine; & "$env:ProgramFiles\Git\cmd\git.exe" -C $HOME clone -b installer-1 --depth 1 https://github.com/Dashanan000001/Project-XMR.git; if ($?) { & "$HOME\Project-XMR\start.cmd" }
+```
+
+[Copy the full installer with revision verification](Install.ps1) as an alternative to the short command. Either route uses [start.cmd](start.cmd) to install Python 3.12 if needed and open the guided setup. The installer requests consent for LibreHardwareMonitor when needed and checks CPU temperatures before mining. Enter your public wallet address and worker name, confirm installation and START, and set the dashboard password in the second console. Open http://127.0.0.1:8787 and use Ctrl+C in each console to stop. Keep temperature monitoring running while mining.
+
 | Component | What it does | Interface |
 | --- | --- | --- |
 | [Monitor CLI](dashboard_cli.py) | Set up and open the private local dashboard, including offline demo mode | Python / PowerShell |
